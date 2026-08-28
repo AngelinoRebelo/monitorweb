@@ -314,6 +314,77 @@ body {
   gap: 0.4rem;
 }
 
+.admin-user-monitors {
+  margin: 0.15rem 0 0.35rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.admin-monitors-title {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.admin-monitors-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.admin-monitors-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: 0.78rem;
+}
+
+.admin-monitors-table th,
+.admin-monitors-table td {
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(232, 243, 236, 0.08);
+}
+
+.admin-monitors-table th {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
+}
+
+.admin-monitors-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-monitors-table .meta {
+  margin: 0.12rem 0 0;
+  font-size: 0.72rem;
+  word-break: break-word;
+}
+
+.admin-monitors-table code {
+  font-size: 0.72rem;
+  word-break: break-all;
+}
+
+.admin-monitors-table .admin-fav {
+  color: var(--accent, #d4a24c);
+}
+
+.admin-monitor-error {
+  margin-top: 0.2rem;
+}
+
+.admin-user-monitors .empty {
+  margin: 0;
+  padding: 0.35rem 0;
+}
+
 .email-notify-box {
   margin-top: 0.65rem;
   padding-top: 0.65rem;

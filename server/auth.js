@@ -766,7 +766,25 @@ adminRouter.get('/users', (_req, res) => {
   const users = readUsers()
     .slice()
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-    .map(publicUser);
+    .map((u) => {
+      const pub = publicUser(u);
+      const monitors = listMonitors({ userId: u.id }).map((m) => ({
+        id: m.id,
+        name: m.name || '',
+        url: m.url || '',
+        intervalSeconds: Number(m.intervalSeconds) || Math.max(5, Math.round((Number(m.intervalMinutes) || 5) * 60)),
+        selector: m.selector || '',
+        enabled: m.enabled !== false,
+        favorite: Boolean(m.favorite),
+        lastStatus: m.lastStatus || 'pending',
+        lastCheckedAt: m.lastCheckedAt || null,
+        lastChangedAt: m.lastChangedAt || null,
+        lastError: m.lastError || null,
+        lastContentKind: m.lastContentKind || null,
+        createdAt: m.createdAt || null,
+      }));
+      return { ...pub, monitors };
+    });
   res.json({
     users,
     defaultMaxMonitors: DEFAULT_MAX_MONITORS,

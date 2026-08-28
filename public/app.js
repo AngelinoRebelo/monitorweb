@@ -365,8 +365,15 @@ function syncQuotaUi(quota) {
 function applyAccountUser(user) {
   if (!user?.id) return;
   const idx = cachedUsers.findIndex((u) => u.id === user.id);
-  if (idx >= 0) cachedUsers[idx] = { ...cachedUsers[idx], ...user };
-  else if (currentUser?.role === 'admin') cachedUsers = [...cachedUsers, user];
+  if (idx >= 0) {
+    const prev = cachedUsers[idx];
+    cachedUsers[idx] = {
+      ...prev,
+      ...user,
+      // PATCH não devolve monitores — preserva a lista já carregada.
+      monitors: Array.isArray(user.monitors) ? user.monitors : prev.monitors,
+    };
+  } else if (currentUser?.role === 'admin') cachedUsers = [...cachedUsers, user];
 
   if (currentUser?.id === user.id) {
     currentUser = { ...currentUser, ...user };
@@ -879,6 +886,64 @@ async function ensureAlertsEnabledByDefault() {
   }
 }
 
+function renderAdminUserMonitors(u) {
+  const monitors = Array.isArray(u.monitors) ? u.monitors : [];
+  if (!monitors.length) {
+    return `<div class="admin-user-monitors">
+      <h4 class="admin-monitors-title">Sites cadastrados</h4>
+      <p class="meta empty">Nenhum site cadastrado por este usuário.</p>
+    </div>`;
+  }
+  const rows = monitors
+    .map((m) => {
+      const interval = formatIntervalLabel(m);
+      const sel = m.selector ? escapeHtml(m.selector) : 'página inteira';
+      const kind = m.lastContentKind ? escapeHtml(m.lastContentKind) : '—';
+      const err = m.lastError
+        ? `<p class="meta warn-text admin-monitor-error">${escapeHtml(m.lastError)}</p>`
+        : '';
+      return `
+      <tr>
+        <td>
+          <strong>${escapeHtml(m.name || 'Sem nome')}</strong>
+          ${m.favorite ? ' <span class="admin-fav" title="Favorito">★</span>' : ''}
+          <p class="meta"><a href="${escapeAttr(m.url)}" target="_blank" rel="noopener">${escapeHtml(m.url)}</a></p>
+          ${err}
+        </td>
+        <td>${interval}</td>
+        <td><code>${sel}</code></td>
+        <td>
+          <span class="status ${escapeAttr(m.lastStatus || 'pending')}">${statusLabel(m.lastStatus)}</span>
+          <p class="meta">${m.enabled === false ? 'pausado' : 'ativo'}</p>
+        </td>
+        <td>
+          <p class="meta">Checagem ${formatDate(m.lastCheckedAt)}</p>
+          <p class="meta">Alteração ${formatDate(m.lastChangedAt)}</p>
+          <p class="meta">Fonte ${kind}</p>
+        </td>
+      </tr>`;
+    })
+    .join('');
+  return `
+    <div class="admin-user-monitors">
+      <h4 class="admin-monitors-title">Sites cadastrados (${monitors.length})</h4>
+      <div class="admin-monitors-wrap">
+        <table class="admin-monitors-table">
+          <thead>
+            <tr>
+              <th>Site</th>
+              <th>Intervalo</th>
+              <th>Seletor</th>
+              <th>Status</th>
+              <th>Últimas</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
 function adminFlash(message, isError = false) {
   if (!els.adminFlash) return;
   els.adminFlash.hidden = false;
@@ -939,6 +1004,7 @@ function renderUsers(users) {
             </label>
             <p class="meta usage">Em uso: <strong>${sitesUsed}</strong> / ${sitesMax}</p>
           </div>
+          ${renderAdminUserMonitors(u)}
           <div class="email-admin-box">
             <label class="check">
               <input type="checkbox" class="email-allowed" ${u.emailNotifyAllowed ? 'checked' : ''} data-action="toggle-email-allow" />
