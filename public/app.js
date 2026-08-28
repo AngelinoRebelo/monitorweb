@@ -161,10 +161,33 @@ function formatDate(iso) {
 
 function monitorIntervalSeconds(m) {
   const sec = Number(m?.intervalSeconds);
-  if (Number.isFinite(sec) && sec > 0) return Math.max(30, Math.floor(sec));
+  const floor = userMinIntervalSeconds();
+  if (Number.isFinite(sec) && sec > 0) return Math.max(floor, Math.floor(sec));
   const min = Number(m?.intervalMinutes);
-  if (Number.isFinite(min) && min > 0) return Math.max(30, Math.floor(min * 60));
+  if (Number.isFinite(min) && min > 0) return Math.max(floor, Math.floor(min * 60));
   return 300;
+}
+
+function userMinIntervalSeconds() {
+  const n = Number(currentUser?.minIntervalSeconds);
+  if (currentUser?.role === 'admin') return 5;
+  if (Number.isFinite(n) && n > 0) return Math.max(5, Math.floor(n));
+  return 30;
+}
+
+function syncIntervalInputs() {
+  const min = userMinIntervalSeconds();
+  const inputs = [$('#intervalSeconds'), els.editIntervalSeconds].filter(Boolean);
+  for (const el of inputs) {
+    el.min = String(min);
+    el.step = '5';
+    el.title =
+      min <= 5
+        ? 'Mínimo 5 segundos (liberado)'
+        : `Mínimo ${min}s (admin pode liberar até 5s)`;
+    const cur = Number(el.value);
+    if (!Number.isFinite(cur) || cur < min) el.value = String(Math.max(min, 300));
+  }
 }
 
 function formatIntervalLabel(m) {
@@ -348,6 +371,7 @@ function applyAccountUser(user) {
   if (currentUser?.id === user.id) {
     currentUser = { ...currentUser, ...user };
     syncEmailNotifyUi(currentUser);
+    syncIntervalInputs();
     enforceAccessGate();
     if (els.quotaHint && user.maxMonitors != null && user.monitorCount != null) {
       syncQuotaUi({ used: user.monitorCount, maxMonitors: user.maxMonitors });
@@ -365,6 +389,7 @@ async function refreshSessionUi() {
     const me = await api('/auth/me');
     currentUser = me.user;
     syncEmailNotifyUi(currentUser);
+    syncIntervalInputs();
     if (me.user?.accessRestricted && me.user?.role !== 'admin') {
       enforceAccessGate();
       return;
@@ -900,6 +925,18 @@ function renderUsers(users) {
               Limite de sites
               <input type="number" min="0" max="1000" class="max-monitors" value="${sitesMax}" />
             </label>
+            <label>
+              Intervalo mín. (seg)
+              <input
+                type="number"
+                min="5"
+                max="86400"
+                step="5"
+                class="min-interval-seconds"
+                value="${Number(u.minIntervalSeconds) || 30}"
+                title="Só o admin libera abaixo de 30s (mínimo absoluto 5s)"
+              />
+            </label>
             <p class="meta usage">Em uso: <strong>${sitesUsed}</strong> / ${sitesMax}</p>
           </div>
           <div class="email-admin-box">
@@ -1091,7 +1128,7 @@ els.form?.addEventListener('submit', async (e) => {
   const body = {
     name: $('#name').value.trim(),
     url: $('#url').value.trim(),
-    intervalSeconds: Math.max(30, Number($('#intervalSeconds').value) || 300),
+    intervalSeconds: Math.max(userMinIntervalSeconds(), Number($('#intervalSeconds').value) || 300),
     selector: $('#selector').value.trim(),
     enabled: $('#enabled').checked,
   };
@@ -1317,6 +1354,7 @@ els.monitors?.addEventListener('click', async (e) => {
 function openEditMonitor(id) {
   const m = cachedMonitors.find((x) => x.id === id);
   if (!m || !els.editMonitorDialog) return;
+  syncIntervalInputs();
   if (els.editMonitorError) {
     els.editMonitorError.hidden = true;
     els.editMonitorError.textContent = '';
@@ -1347,7 +1385,7 @@ els.editMonitorForm?.addEventListener('submit', async (e) => {
   const body = {
     name: els.editName?.value.trim() || '',
     url: els.editUrl?.value.trim() || '',
-    intervalSeconds: Math.max(30, Number(els.editIntervalSeconds?.value) || 300),
+    intervalSeconds: Math.max(userMinIntervalSeconds(), Number(els.editIntervalSeconds?.value) || 300),
     selector: els.editSelector?.value.trim() || '',
   };
   const submitBtn = els.editMonitorForm.querySelector('button[type="submit"]');
@@ -1489,8 +1527,12 @@ els.usersList?.addEventListener('click', async (e) => {
   try {
     if (action === 'save-limit') {
       const maxMonitors = Number(card.querySelector('.max-monitors').value);
+      const minIntervalSeconds = Number(card.querySelector('.min-interval-seconds')?.value);
       const emailNotifyDailyLimit = Number(card.querySelector('.email-daily-limit')?.value);
       const body = { maxMonitors };
+      if (Number.isFinite(minIntervalSeconds)) {
+        body.minIntervalSeconds = minIntervalSeconds;
+      }
       if (Number.isFinite(emailNotifyDailyLimit)) {
         body.emailNotifyDailyLimit = emailNotifyDailyLimit;
       }
@@ -2511,6 +2553,7 @@ bootMobileAppChrome();
       els.navBilling.classList.remove('hidden');
     }
     syncEmailNotifyUi(me.user);
+    syncIntervalInputs();
     if (els.quotaHint && me.quota) {
       els.quotaHint.hidden = false;
       els.quotaHint.textContent = `Sites: ${me.quota.used} de ${me.quota.maxMonitors} disponíveis.`;

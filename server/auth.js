@@ -28,6 +28,12 @@ import {
   hasAppAccess,
   TRIAL_MAX_MONITORS,
 } from './billing.js';
+import {
+  DEFAULT_USER_MIN_INTERVAL_SECONDS,
+  getUserMinIntervalSeconds,
+  MAX_INTERVAL_SECONDS,
+  MIN_INTERVAL_SECONDS,
+} from './interval.js';
 
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const COOKIE_NAME = 'mw_session';
@@ -171,6 +177,13 @@ function normalizeUser(user, { isFirst = false } = {}) {
           ? DEFAULT_MAX_MONITORS
           : trial.maxMonitors
         : Math.max(0, Number(user.maxMonitors)),
+    minIntervalSeconds: (() => {
+      const n = Number(user.minIntervalSeconds);
+      if (Number.isFinite(n) && n > 0) {
+        return Math.min(MAX_INTERVAL_SECONDS, Math.max(MIN_INTERVAL_SECONDS, Math.floor(n)));
+      }
+      return DEFAULT_USER_MIN_INTERVAL_SECONDS;
+    })(),
     emailNotifyAllowed: user.emailNotifyAllowed === true,
     emailNotifyStatus: status,
     emailNotifyDailyLimit: dailyLimit,
@@ -237,6 +250,7 @@ function publicUser(user) {
     role: user.role || 'user',
     active: user.active !== false,
     maxMonitors: user.maxMonitors ?? DEFAULT_MAX_MONITORS,
+    minIntervalSeconds: getUserMinIntervalSeconds(user),
     createdAt: user.createdAt,
     monitorCount: countMonitorsByUser(user.id),
     // Persist admin "liberar e-mail" flag for trial users (not only paid plans).
@@ -769,6 +783,16 @@ adminRouter.patch('/users/:id', (req, res) => {
   if (req.body?.active != null) patch.active = Boolean(req.body.active);
   if (req.body?.maxMonitors != null) {
     patch.maxMonitors = Math.max(0, Math.min(1000, Number(req.body.maxMonitors) || 0));
+  }
+  if (req.body?.minIntervalSeconds != null) {
+    const n = Math.floor(Number(req.body.minIntervalSeconds));
+    if (!Number.isFinite(n)) {
+      return res.status(400).json({ error: 'Intervalo mínimo inválido' });
+    }
+    patch.minIntervalSeconds = Math.min(
+      MAX_INTERVAL_SECONDS,
+      Math.max(MIN_INTERVAL_SECONDS, n)
+    );
   }
   if (req.body?.role === 'admin' || req.body?.role === 'user') {
     if (user.id === req.user.id && req.body.role !== 'admin') {

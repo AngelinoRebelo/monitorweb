@@ -10,8 +10,8 @@ const running = new Set();
 const queue = [];
 let active = 0;
 const MAX_CONCURRENT = 2;
-/** Tique global: avalia quais monitores já venceram o intervalo. */
-const TICK_CRON = '*/15 * * * * *';
+/** Tique global: avalia quais monitores já venceram o intervalo (suporta mínimo de 5s). */
+const TICK_CRON = '*/5 * * * * *';
 let tickTask = null;
 
 async function executeCheck(id, reason = 'schedule') {
@@ -151,7 +151,7 @@ function ensureTick() {
 }
 
 export function scheduleMonitor(monitor) {
-  // Agendamento é global (tique a cada 15s). Mantemos a API para o restante do código.
+  // Agendamento é global (tique a cada 5s). Mantemos a API para o restante do código.
   unscheduleMonitor(monitor.id);
   if (!monitor.enabled) return;
   ensureTick();

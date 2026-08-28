@@ -18,7 +18,11 @@ import { notifyChange, notifyStatus } from './notify.js';
 import { fetchResponse, decodeResponseBody, formatFetchError } from './fetchPage.js';
 import { fetchPageForPicker, fetchSelectorSample } from './preview.js';
 import { getUserQuota } from './auth.js';
-import { normalizeIntervalSeconds } from './interval.js';
+import {
+  normalizeIntervalSeconds,
+  getUserMinIntervalSeconds,
+  MIN_INTERVAL_SECONDS,
+} from './interval.js';
 
 const router = Router();
 
@@ -34,7 +38,9 @@ function isValidUrl(value) {
 function publicMonitor(monitor) {
   if (!monitor) return null;
   const { lastContent, pendingContent, ...rest } = monitor;
-  const intervalSeconds = normalizeIntervalSeconds(monitor);
+  const intervalSeconds = normalizeIntervalSeconds(monitor, {
+    minSeconds: MIN_INTERVAL_SECONDS,
+  });
   return {
     ...rest,
     intervalSeconds,
@@ -174,6 +180,7 @@ router.post('/monitors', (req, res) => {
     url,
     intervalSeconds,
     intervalMinutes,
+    minIntervalSeconds: getUserMinIntervalSeconds(req.user),
     selector,
     enabled,
   });
@@ -201,10 +208,14 @@ router.patch('/monitors/:id', (req, res) => {
     return res.status(400).json({ error: 'URL inválida' });
   }
   if (patch.intervalSeconds != null || patch.intervalMinutes != null) {
-    const seconds = normalizeIntervalSeconds({
-      intervalSeconds: patch.intervalSeconds,
-      intervalMinutes: patch.intervalSeconds != null ? undefined : patch.intervalMinutes,
-    });
+    const minSeconds = getUserMinIntervalSeconds(req.user);
+    const seconds = normalizeIntervalSeconds(
+      {
+        intervalSeconds: patch.intervalSeconds,
+        intervalMinutes: patch.intervalSeconds != null ? undefined : patch.intervalMinutes,
+      },
+      { minSeconds }
+    );
     patch.intervalSeconds = seconds;
     patch.intervalMinutes = Math.max(1, Math.round(seconds / 60));
   }
@@ -212,7 +223,9 @@ router.patch('/monitors/:id', (req, res) => {
     patch.favorite = Boolean(patch.favorite);
   }
 
-  const monitor = updateMonitor(req.params.id, patch);
+  const monitor = updateMonitor(req.params.id, patch, {
+    minSeconds: getUserMinIntervalSeconds(req.user),
+  });
   scheduleMonitor(monitor);
   res.json(publicMonitor(monitor));
 });
