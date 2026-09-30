@@ -3523,3 +3523,149 @@ body.access-restricted #view-billing-admin {
     font-size: 0.95rem;
   }
 }
+
+/* Diário Oficial */
+.side-link[data-view='diario'] .nav-ico {
+  clip-path: polygon(0 0, 70% 0, 100% 30%, 100% 100%, 0 100%);
+}
+
+.dia-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.dia-panel textarea,
+.dia-panel select,
+.dia-panel input[type='date'],
+.dia-panel input[type='time'] {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  outline: none;
+  color-scheme: dark;
+}
+
+.dia-panel textarea {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.dia-panel select option {
+  background: var(--bg1);
+}
+
+.dia-panel textarea:focus,
+.dia-panel select:focus {
+  border-color: rgba(212, 162, 76, 0.7);
+  box-shadow: 0 0 0 3px rgba(212, 162, 76, 0.18);
+}
+
+.dia-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.dia-run > label:first-child {
+  min-width: 11rem;
+}
+
+.dia-run .check {
+  padding-bottom: 0.7rem;
+}
+
+.dia-head {
+  margin: 1.2rem 0 0.6rem;
+}
+
+.dia-head .hint {
+  margin: 0;
+}
+
+.dia-sub {
+  margin-top: 0.6rem;
+}
+
+.dia-tight {
+  margin: -0.35rem 0 0;
+  font-size: 0.82rem;
+}
+
+.dia-days {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.dia-days legend {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+
+#dia-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+
+.dia-edition h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.dia-edition-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.dia-orgs {
+  margin: 0.6rem 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.dia-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin: 0.6rem 0 0.3rem;
+}
+
+.dia-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+.dia-edition .actions {
+  margin-top: 0.6rem;
+}
+
+.dia-edition a.btn {
+  text-decoration: none;
+  display: inline-block;
+}
+
+.ok-text {
+  color: var(--ok);
+}
+
+@media (max-width: 960px) {
+  .dia-grid {
+    grid-template-columns: 1fr;
+  }
+}

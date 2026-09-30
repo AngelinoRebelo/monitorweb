@@ -68,6 +68,10 @@
             <span class="nav-ico" aria-hidden="true"></span>
             <span class="nav-label">Monitores</span>
           </button>
+          <button type="button" class="side-link hidden" data-view="diario" id="nav-diario">
+            <span class="nav-ico" aria-hidden="true"></span>
+            <span class="nav-label">Diário</span>
+          </button>
           <button type="button" class="side-link" data-view="billing">
             <span class="nav-ico" aria-hidden="true"></span>
             <span class="nav-label">Planos</span>
@@ -215,6 +219,100 @@
               </p>
               <div id="monitors" class="cards"></div>
             </section>
+          </div>
+        </section>
+
+        <section id="view-diario" class="view">
+          <div class="dia-grid">
+            <div class="panel dia-panel">
+              <p class="lead">
+                Todo dia o robô baixa o Diário Oficial do RJ, separa as publicações dos órgãos que você
+                acompanha, explica cada ato com IA e envia o relatório em PDF por e-mail.
+              </p>
+              <p id="dia-auto-status" class="hint"></p>
+              <p id="dia-ai-note" class="hint warn-text" hidden></p>
+              <form id="dia-run-form" class="dia-run">
+                <label>
+                  Edição
+                  <input id="dia-date" type="date" required />
+                </label>
+                <label class="check">
+                  <input id="dia-send" type="checkbox" />
+                  Enviar por e-mail ao terminar
+                </label>
+                <button type="submit" id="dia-run" class="btn primary">Analisar</button>
+              </form>
+              <p id="dia-msg" class="hint" hidden></p>
+              <div class="section-head dia-head">
+                <h2>Edições</h2>
+                <span class="hint">O jornal completo fica guardado por 30 dias; as análises, sempre.</span>
+              </div>
+              <div id="dia-list" class="cards"></div>
+            </div>
+
+            <div class="panel dia-panel">
+              <h2>O que acompanhar</h2>
+              <form id="dia-cfg-form">
+                <label>
+                  Órgãos (um por linha)
+                  <textarea id="dia-orgs" rows="3" spellcheck="false"></textarea>
+                </label>
+                <label>
+                  Adicionar um órgão da lista
+                  <select id="dia-org-pick">
+                    <option value="">Escolha…</option>
+                  </select>
+                </label>
+                <label>
+                  Palavras-chave no jornal inteiro (uma por linha)
+                  <textarea id="dia-keywords" rows="3" spellcheck="false"></textarea>
+                </label>
+                <p class="hint dia-tight">
+                  Nomes, ID funcional, unidade, número de processo… A busca ignora acentos e maiúsculas
+                  e cobre todas as partes do jornal.
+                </p>
+
+                <h2 class="dia-sub">Agenda e e-mail</h2>
+                <label class="check">
+                  <input id="dia-auto" type="checkbox" />
+                  Analisar sozinho e enviar por e-mail
+                </label>
+                <div class="row">
+                  <label>
+                    A partir de
+                    <input id="dia-time" type="time" required />
+                  </label>
+                  <label class="check">
+                    <input id="dia-send-email" type="checkbox" />
+                    Enviar por e-mail
+                  </label>
+                </div>
+                <p class="hint dia-tight">
+                  O DOERJ sai de madrugada; se ainda não tiver saído, o robô tenta de novo a cada 30 minutos até as 16h.
+                </p>
+                <fieldset class="dia-days">
+                  <legend>Dias</legend>
+                  <div id="dia-days"></div>
+                </fieldset>
+                <label>
+                  Enviar para
+                  <input id="dia-email-to" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <p class="hint dia-tight">
+                  Em branco = o e-mail da sua conta. Vários e-mails separados por vírgula (até 10);
+                  cada pessoa recebe a sua própria mensagem.
+                </p>
+                <label class="check">
+                  <input id="dia-trecho" type="checkbox" />
+                  Anexar também o trecho do jornal (PDF só com as páginas dos órgãos)
+                </label>
+                <div class="actions wrap">
+                  <button type="submit" class="btn primary">Salvar</button>
+                  <button type="button" id="dia-test-email" class="btn ghost">Enviar e-mail de teste</button>
+                </div>
+                <p id="dia-cfg-msg" class="hint" hidden></p>
+              </form>
+            </div>
           </div>
         </section>
 

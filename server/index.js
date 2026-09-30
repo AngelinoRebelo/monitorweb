@@ -16,6 +16,7 @@ import {
   ensureUserRoles,
 } from './auth.js';
 import { billingRouter, billingWebhookRouter } from './billing.js';
+import { diarioRouter, startDiario } from './diario.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
@@ -50,6 +51,7 @@ app.use('/api/billlng', billingWebhookRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/admin', requireAuth, adminRouter);
 app.use('/api/billing', requireAuth, billingRouter);
+app.use('/api/diario', requireAuth, requireAppAccess, diarioRouter);
 app.use('/api', requireAuth, requireAppAccess, routes);
 
 app.use((req, res, next) => {
@@ -100,4 +102,5 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`MonitorWeb ouvindo em http://0.0.0.0:${PORT}`);
   console.log(`Dados em: ${DATA_DIR}`);
   startScheduler();
+  startDiario();
 });

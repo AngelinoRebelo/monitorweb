@@ -1,4 +1,4 @@
-const CACHE = 'monitorweb-v9-shell';
+const CACHE = 'monitorweb-v10-shell';
 const ASSETS = ['/login.html', '/styles.css', '/login.js', '/reset.html', '/reset.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/api/')) return;
   // Never cache the protected shell — always hit the network for auth redirects.
-  if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/app.js') {
+  if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/app.js' || url.pathname === '/diario.js') {
     event.respondWith(
       fetch(request).catch(async () => {
         const cached = await caches.match(request);

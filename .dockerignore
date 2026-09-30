@@ -1,0 +1,11 @@
+.git
+node_modules
+data
+mobile
+relay
+relay-cf
+scripts
+**/__pycache__
+diario/tests
+.env
+.env.*

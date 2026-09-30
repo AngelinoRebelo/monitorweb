@@ -185,6 +185,7 @@ function normalizeUser(user, { isFirst = false } = {}) {
       return DEFAULT_USER_MIN_INTERVAL_SECONDS;
     })(),
     emailNotifyAllowed: user.emailNotifyAllowed === true,
+    diarioAllowed: user.diarioAllowed === true,
     emailNotifyStatus: status,
     emailNotifyDailyLimit: dailyLimit,
     emailNotifySentDate: user.emailNotifySentDate || null,
@@ -265,6 +266,9 @@ function publicUser(user) {
     billingPermanent: user.billingPermanent === true,
     billing,
     accessRestricted: !accessOk,
+    // Diário Oficial: fechado por padrão; o admin sempre tem e libera para quem quiser
+    diarioAllowed: user.diarioAllowed === true,
+    diarioAccess: user.role === 'admin' || user.diarioAllowed === true,
     resetPending: Boolean(user.resetTokenHash && user.resetExpires && Date.parse(user.resetExpires) > Date.now()),
     resetRequestedAt: user.resetRequestedAt || null,
   };
@@ -354,6 +358,11 @@ export function updateUserRecordPublic(id, patch) {
 
 export function findUserByIdPublic(id) {
   return findUserById(id);
+}
+
+/** Public view of every account (used by the Diário Oficial scheduler). */
+export function listPublicUsers() {
+  return readUsers().map(publicUser);
 }
 
 /** Raw normalized users for lifecycle jobs (expiry warnings / grace). */
@@ -833,6 +842,7 @@ adminRouter.patch('/users/:id', (req, res) => {
       patch.emailNotifyStatus = 'off';
     }
   }
+  if (req.body?.diarioAllowed != null) patch.diarioAllowed = Boolean(req.body.diarioAllowed);
   if (req.body?.emailNotifyDailyLimit != null) {
     patch.emailNotifyDailyLimit = Math.max(
       0,

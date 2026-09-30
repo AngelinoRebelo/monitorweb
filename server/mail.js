@@ -86,7 +86,7 @@ function wrapEmailHtml(html, req) {
 </html>`;
 }
 
-async function sendWithResend({ to, subject, html, text }) {
+async function sendWithResend({ to, subject, html, text, attachments }) {
   const res = await undiciFetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -99,6 +99,9 @@ async function sendWithResend({ to, subject, html, text }) {
       subject,
       html,
       text,
+      ...(attachments?.length
+        ? { attachments: attachments.map((a) => ({ filename: a.name, content: a.content })) }
+        : {}),
     }),
   });
   const body = await res.json().catch(() => ({}));
@@ -108,7 +111,7 @@ async function sendWithResend({ to, subject, html, text }) {
   return { provider: 'resend', id: body.id || null };
 }
 
-async function sendWithBrevo({ to, subject, html, text }) {
+async function sendWithBrevo({ to, subject, html, text, attachments }) {
   const from = mailFrom();
   const match = from.match(/^(.*)<([^>]+)>$/);
   const sender = match
@@ -128,6 +131,9 @@ async function sendWithBrevo({ to, subject, html, text }) {
       subject,
       htmlContent: html,
       textContent: text,
+      ...(attachments?.length
+        ? { attachment: attachments.map((a) => ({ name: a.name, content: a.content })) }
+        : {}),
     }),
   });
   const body = await res.json().catch(() => ({}));
@@ -143,14 +149,15 @@ async function sendWithBrevo({ to, subject, html, text }) {
   return { provider: 'brevo', id: body.messageId || null };
 }
 
-export async function sendMail({ to, subject, html, text }) {
+/** attachments: [{ name, content (base64) }] */
+export async function sendMail({ to, subject, html, text, attachments }) {
   if (!to) throw new Error('Destinatário ausente');
   const brandedHtml = wrapEmailHtml(html);
   if (process.env.RESEND_API_KEY && mailFrom()) {
-    return sendWithResend({ to, subject, html: brandedHtml, text });
+    return sendWithResend({ to, subject, html: brandedHtml, text, attachments });
   }
   if (process.env.BREVO_API_KEY && mailFrom()) {
-    return sendWithBrevo({ to, subject, html: brandedHtml, text });
+    return sendWithBrevo({ to, subject, html: brandedHtml, text, attachments });
   }
   throw new Error(
     'E-mail não configurado. Defina RESEND_API_KEY (ou BREVO_API_KEY) e MAIL_FROM no Railway.'

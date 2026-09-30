@@ -1,3 +1,5 @@
+import { initDiario, showDiario, hideDiario } from './diario.js';
+
 const $ = (sel) => document.querySelector(sel);
 
 const els = {
@@ -111,6 +113,7 @@ let monitorFilter = 'all'; // 'all' | 'favorites'
 const VIEW_TITLES = {
   dashboard: 'Painel',
   monitors: 'Monitores',
+  diario: 'Diário Oficial',
   billing: 'Planos',
   admin: 'Admin',
   'billing-admin': 'Cobranças',
@@ -255,6 +258,7 @@ function setView(view) {
   if ((view === 'admin' || view === 'billing-admin') && currentUser?.role !== 'admin') {
     view = 'dashboard';
   }
+  if (view === 'diario' && !currentUser?.diarioAccess) view = 'dashboard';
   currentView = view;
   if (location.hash.replace('#', '').split('?')[0] !== view) {
     history.replaceState(null, '', `#${view}`);
@@ -273,6 +277,8 @@ function setView(view) {
     refreshBillingAdmin().catch((err) => billingAdminFlash(err.message, true));
   }
   if (view === 'dashboard') renderDashboard();
+  if (view === 'diario') showDiario();
+  else hideDiario();
 }
 
 function emailNotifyLabel(status) {
@@ -1037,6 +1043,10 @@ function renderUsers(users) {
             <input type="checkbox" class="billing-permanent" ${u.billingPermanent ? 'checked' : ''} data-action="toggle-permanent" />
             Ativar permanentemente (sem expiração de plano)
           </label>
+          <label class="check permanent-check">
+            <input type="checkbox" class="diario-allowed" ${u.diarioAccess ? 'checked' : ''} ${u.role === 'admin' ? 'disabled' : ''} />
+            Liberar Diário Oficial${u.role === 'admin' ? ' (administrador sempre tem)' : ''}
+          </label>
           <div class="actions wrap">
             <button type="button" class="btn small" data-action="save-limit">Salvar limites</button>
             <button type="button" class="btn small" data-action="toggle">${u.active ? 'Desativar' : 'Ativar'}</button>
@@ -1503,6 +1513,33 @@ els.dashFeed?.addEventListener('click', async (e) => {
     await handleDiffClick(diffBtn.closest('[data-event-id]')?.dataset.eventId);
   } catch (err) {
     alert(err.message);
+  }
+});
+
+els.usersList?.addEventListener('change', async (e) => {
+  const box = e.target.closest('.diario-allowed');
+  if (!box) return;
+  const id = box.closest('.user-card')?.dataset.id;
+  if (!id) return;
+  const user = cachedUsers.find((u) => u.id === id);
+  const next = box.checked;
+  box.disabled = true;
+  try {
+    const data = await api(`/admin/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ diarioAllowed: next }),
+    });
+    if (data.user) applyAccountUser(data.user);
+    adminFlash(
+      next
+        ? `Diário Oficial liberado para ${user?.email || 'usuário'} (aparece no menu no próximo acesso).`
+        : `Diário Oficial fechado para ${user?.email || 'usuário'}.`
+    );
+  } catch (err) {
+    box.checked = !next;
+    adminFlash(err.message, true);
+  } finally {
+    box.disabled = false;
   }
 });
 
@@ -2617,6 +2654,10 @@ bootMobileAppChrome();
     }
     if (els.navBilling && me.user?.role === 'admin') {
       els.navBilling.classList.remove('hidden');
+    }
+    if (me.user?.diarioAccess) {
+      $('#nav-diario')?.classList.remove('hidden');
+      initDiario(api);
     }
     syncEmailNotifyUi(me.user);
     syncIntervalInputs();
