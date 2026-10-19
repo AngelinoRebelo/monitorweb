@@ -34,6 +34,7 @@ export const DEFAULT_CONFIG = {
   time: '07:00',
   days: [0, 1, 2, 3, 4], // 0 = segunda … 6 = domingo
   sendTrecho: true,
+  sendCompleto: true,
   sendEmail: true,
   emailTo: [], // vazio = e-mail da própria conta
 };
@@ -111,6 +112,7 @@ export function parseConfig(body, current = DEFAULT_CONFIG) {
     cfg.days = [...new Set((body.days || []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
   }
   if (body.sendTrecho !== undefined) cfg.sendTrecho = Boolean(body.sendTrecho);
+  if (body.sendCompleto !== undefined) cfg.sendCompleto = Boolean(body.sendCompleto);
   if (body.sendEmail !== undefined) cfg.sendEmail = Boolean(body.sendEmail);
   if (body.emailTo !== undefined) {
     const list = (Array.isArray(body.emailTo) ? body.emailTo : String(body.emailTo || '').split(/[\s,;]+/))
@@ -349,12 +351,20 @@ async function sendEdition(uid, day) {
     result = { ok: false, error: 'Nenhum destinatário.' };
   } else {
     const cfg = getConfig(uid);
-    const names = ['relatorio.pdf', ...(cfg.sendTrecho ? ['trecho.pdf'] : [])];
-    const attachments = names
-      .filter((n) => fs.existsSync(path.join(dir, n)))
-      .map((n) => ({
-        name: `DOERJ-${day}-${n === 'relatorio.pdf' ? 'analise' : 'trecho'}.pdf`,
-        content: fs.readFileSync(path.join(dir, n)).toString('base64'),
+    const attachSpecs = [
+      { file: path.join(dir, 'relatorio.pdf'), name: `DOERJ-${day}-analise.pdf` },
+      ...(cfg.sendTrecho
+        ? [{ file: path.join(dir, 'trecho.pdf'), name: `DOERJ-${day}-trecho.pdf` }]
+        : []),
+      ...(cfg.sendCompleto !== false
+        ? [{ file: path.join(SHARED, day, 'completo.pdf'), name: `DOERJ-${day}-completo.pdf` }]
+        : []),
+    ];
+    const attachments = attachSpecs
+      .filter((a) => fs.existsSync(a.file))
+      .map((a) => ({
+        name: a.name,
+        content: fs.readFileSync(a.file).toString('base64'),
       }));
     const html = fs.readFileSync(path.join(dir, 'email.html'), 'utf8');
     const text = html.replace(/<li>/g, '\n• ').replace(/<\/(h2|h3|p)>/g, '\n\n').replace(/<[^>]+>/g, '').trim();

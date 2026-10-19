@@ -253,16 +253,17 @@
             <div class="panel dia-panel">
               <h2>O que acompanhar</h2>
               <form id="dia-cfg-form">
-                <label>
-                  Órgãos (um por linha)
-                  <textarea id="dia-orgs" rows="3" spellcheck="false"></textarea>
-                </label>
-                <label>
-                  Adicionar um órgão da lista
-                  <select id="dia-org-pick">
-                    <option value="">Escolha…</option>
-                  </select>
-                </label>
+                <div class="dia-orgs-block">
+                  <span class="dia-field-label">Órgãos</span>
+                  <div id="dia-orgs-chips" class="dia-org-chips" aria-live="polite"></div>
+                  <textarea id="dia-orgs" rows="3" spellcheck="false" hidden aria-hidden="true"></textarea>
+                  <label class="dia-org-pick-label">
+                    Adicionar um órgão da lista
+                    <select id="dia-org-pick">
+                      <option value="">Escolha…</option>
+                    </select>
+                  </label>
+                </div>
                 <label>
                   Palavras-chave no jornal inteiro (uma por linha)
                   <textarea id="dia-keywords" rows="3" spellcheck="false"></textarea>
@@ -305,6 +306,10 @@
                 <label class="check">
                   <input id="dia-trecho" type="checkbox" />
                   Anexar também o trecho do jornal (PDF só com as páginas dos órgãos)
+                </label>
+                <label class="check">
+                  <input id="dia-completo" type="checkbox" />
+                  Anexar também o jornal completo daquele dia
                 </label>
                 <div class="actions wrap">
                   <button type="submit" class="btn primary">Salvar</button>

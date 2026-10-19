@@ -8,9 +8,10 @@ from datetime import date
 from html import escape as e
 from pathlib import Path
 
-ORDER = ["Nomeação", "Exoneração", "Designação", "Dispensa", "Cessão/Movimentação", "Aposentadoria",
-         "Licença/Afastamento", "Penalidade", "Sindicância", "Inquérito/PAD", "Contrato/Licitação",
-         "Pagamento/Dívida", "Comissão/Grupo de trabalho", "Norma (Resolução/Portaria)", "Conselho/Ata", "Outro"]
+ORDER = ["Nomeação", "Convocação", "Exoneração", "Designação", "Dispensa", "Cessão/Movimentação",
+         "Aposentadoria", "Licença/Afastamento", "Penalidade", "Sindicância", "Inquérito/PAD",
+         "Contrato/Licitação", "Pagamento/Dívida", "Comissão/Grupo de trabalho",
+         "Norma (Resolução/Portaria)", "Conselho/Ata", "Outro"]
 
 CSS = """
 @page { size: A4; margin: 15mm 14mm 17mm 14mm;
@@ -239,5 +240,8 @@ def email_html(data: dict) -> str:
         kws = Counter(m["keyword"] for m in ms)
         parts.append("<p><b>Palavras-chave:</b> " + (e("; ".join(f"{k} ({n})" for k, n in kws.items()))
                                                     if ms else "nenhuma ocorrência.") + "</p>")
-    parts.append("<p style='color:#5a6570'>O relatório completo e o trecho do jornal seguem em anexo.</p>")
+    parts.append(
+        "<p style='color:#5a6570'>A análise em PDF e, conforme a sua configuração, o trecho "
+        "e/ou o jornal completo da edição seguem em anexo.</p>"
+    )
     return "<div style='font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#123126'>" + "".join(parts) + "</div>"

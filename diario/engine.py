@@ -29,14 +29,19 @@ TZ = ZoneInfo("America/Sao_Paulo")
 PROMPT_VERSION = 3
 BATCH_CHARS = 6500
 
-TIPOS = ["Nomeação", "Exoneração", "Designação", "Dispensa", "Cessão/Movimentação", "Aposentadoria",
-         "Licença/Afastamento", "Sindicância", "Inquérito/PAD", "Penalidade", "Contrato/Licitação",
-         "Pagamento/Dívida", "Comissão/Grupo de trabalho", "Norma (Resolução/Portaria)", "Conselho/Ata", "Outro"]
+TIPOS = ["Nomeação", "Convocação", "Exoneração", "Designação", "Dispensa", "Cessão/Movimentação",
+         "Aposentadoria", "Licença/Afastamento", "Sindicância", "Inquérito/PAD", "Penalidade",
+         "Contrato/Licitação", "Pagamento/Dívida", "Comissão/Grupo de trabalho",
+         "Norma (Resolução/Portaria)", "Conselho/Ata", "Outro"]
 
 SYSTEM = """Você é analista de atos do Diário Oficial do Estado do Rio de Janeiro.
 Recebe publicações de um órgão, cada uma com número (n) e página.
-Extraia TODOS os atos: uma publicação pode ter vários (cada DESIGNA, EXONERA, NOMEIA, RECONHEÇO dívida,
-penalidade, sindicância, cessão etc. é um ato separado). Use só o que está escrito; não invente.
+Extraia TODOS os atos: uma publicação pode ter vários (cada DESIGNA, EXONERA, NOMEIA, CONVOCA,
+RECONHEÇO dívida, penalidade, sindicância, cessão etc. é um ato separado).
+Dê atenção especial a NOMEAÇÕES e CONVOCAÇÕES (inclusive convocação de concursados, convocação
+para posse, convocação de candidatos e nomeação em cargo efetivo ou em comissão): classifique-as
+como "Nomeação" ou "Convocação" e nunca omita pessoas nomeadas ou convocadas.
+Use só o que está escrito; não invente.
 Responda apenas JSON:
 {"atos":[{"n":<número da publicação>,"tipo":"<um de: %s>","titulo":"<até 8 palavras>",
 "resumo":"<1 frase objetiva com o essencial>","pessoas":[{"nome":"<como no texto>","id":"<ID funcional ou vazio>",
@@ -44,13 +49,14 @@ Responda apenas JSON:
 "unidade":"<unidade/setor a que o ato se refere, ou vazio>","processo":"<nº do processo SEI, ou vazio>",
 "data_ato":"<dd/mm/aaaa, ou vazio>","valor":<valor em reais como número, ou null>,
 "relevancia":"alta|media|baixa"}]}
-Relevância alta: nomeação ou exoneração de chefia/direção, penalidades, valores acima de R$ 100 mil,
-normas que mudam regras ou rotinas. Nomes próprios em MAIÚSCULAS como no original.""" % ", ".join(TIPOS)
+Relevância alta: nomeação, convocação ou exoneração (especialmente chefia/direção), penalidades,
+valores acima de R$ 100 mil, normas que mudam regras ou rotinas. Nomes próprios em MAIÚSCULAS como no original.""" % ", ".join(TIPOS)
 
 SYNTH = """Você resume atos do Diário Oficial para um servidor do órgão que quer saber, em 1 minuto,
 o que saiu hoje. Recebe a lista de atos em JSON. Responda apenas JSON:
-{"resumo":"<3 a 5 frases claras, em português do Brasil, com números e nomes quando importantes>",
-"destaques":["<até 6 itens curtos com o que é mais importante ou incomum>"]}"""
+{"resumo":"<3 a 5 frases claras, em português do Brasil, com números e nomes quando importantes;
+mencione nomeações e convocações quando houver>",
+"destaques":["<até 6 itens curtos; priorize nomeações e convocações quando existirem>"]}"""
 
 PROVIDERS = {
     "groq": ("Groq", "https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY", "GROQ_CHAT_MODEL",
@@ -363,8 +369,12 @@ def run(day: str, shared: Path, out: Path, cfg: dict, reanalyze: bool) -> dict |
     return {
         "number": info["number"], "pages_total": info["pages_total"], "ai_note": ai_note,
         "cadernos": [{k: c[k] for k in ("label", "pages")} for c in info["cadernos"]],
-        "orgs": [{"name": o["name"], "found": o["found"], "pubs": len(o["pubs"]), "acts": len(o["acts"]),
-                  "ranges": o["ranges"]} for o in orgs],
+        "orgs": [{
+            "name": o["name"], "found": o["found"], "pubs": len(o["pubs"]), "acts": len(o["acts"]),
+            "nomeacoes": sum(1 for a in o["acts"] if a.get("tipo") == "Nomeação"),
+            "convocacoes": sum(1 for a in o["acts"] if a.get("tipo") == "Convocação"),
+            "ranges": o["ranges"],
+        } for o in orgs],
         "mentions": len(mentions),
         "files": [n for n in ("relatorio.pdf", "trecho.pdf") if (out / n).exists()],
     }

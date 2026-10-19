@@ -92,13 +92,54 @@ function renderStatus() {
   if (!date.value) date.value = state.today;
 }
 
+function selectedOrgs() {
+  return lines($('#dia-orgs')?.value || '');
+}
+
+function setSelectedOrgs(orgs) {
+  const uniq = [...new Set((orgs || []).map((o) => String(o).replace(/\s+/g, ' ').trim()).filter(Boolean))];
+  const box = $('#dia-orgs');
+  if (box) box.value = uniq.join('\n');
+  renderOrgChips();
+  renderOrgPick();
+}
+
+function renderOrgChips() {
+  const host = $('#dia-orgs-chips');
+  if (!host) return;
+  const orgs = selectedOrgs();
+  if (!orgs.length) {
+    host.innerHTML = `<p class="meta dia-orgs-empty">Nenhum órgão ainda. Escolha na lista abaixo.</p>`;
+    return;
+  }
+  host.innerHTML = orgs
+    .map(
+      (o, i) =>
+        `<span class="dia-org-chip" data-org-idx="${i}">
+          <span class="dia-org-chip-label">${esc(o)}</span>
+          <button type="button" class="dia-org-chip-x" data-org-remove="${i}" title="Remover ${esc(o)}" aria-label="Remover ${esc(o)}">×</button>
+        </span>`
+    )
+    .join('');
+}
+
+function addOrgFromPick(name) {
+  const v = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!v) return;
+  const cur = selectedOrgs();
+  if (cur.some((o) => o.toLowerCase() === v.toLowerCase())) return;
+  setSelectedOrgs([...cur, v]);
+}
+
 function fillConfig(c) {
-  $('#dia-orgs').value = (c.orgs || []).join('\n');
+  setSelectedOrgs(c.orgs || []);
   $('#dia-keywords').value = (c.keywords || []).join('\n');
   $('#dia-auto').checked = Boolean(c.auto);
   $('#dia-time').value = c.time || '07:00';
   $('#dia-send-email').checked = c.sendEmail !== false;
   $('#dia-trecho').checked = c.sendTrecho !== false;
+  const completo = $('#dia-completo');
+  if (completo) completo.checked = c.sendCompleto !== false;
   $('#dia-email-to').value = (c.emailTo || []).join(', ');
   $('#dia-days').innerHTML = DAYS.map(
     (d, i) =>
@@ -108,11 +149,24 @@ function fillConfig(c) {
 
 function renderOrgPick() {
   const pick = $('#dia-org-pick');
-  const known = state.orgsKnown || [];
-  if (pick.options.length - 1 === known.length) return;
-  pick.innerHTML =
-    `<option value="">${known.length ? 'Escolha…' : 'A lista aparece depois da primeira análise'}</option>` +
-    known.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+  if (!pick) return;
+  const known = state?.orgsKnown || [];
+  const selected = new Set(selectedOrgs().map((o) => o.toLowerCase()));
+  const prev = pick.value;
+  pick.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = known.length ? 'Escolha…' : 'A lista aparece depois da primeira análise';
+  pick.appendChild(placeholder);
+  for (const o of known) {
+    if (selected.has(String(o).toLowerCase())) continue;
+    const opt = document.createElement('option');
+    opt.value = o;
+    opt.textContent = o;
+    pick.appendChild(opt);
+  }
+  if (prev && [...pick.options].some((o) => o.value === prev)) pick.value = prev;
+  else pick.value = '';
 }
 
 function editionHtml(ed) {
@@ -121,7 +175,11 @@ function editionHtml(ed) {
   const lines = (s.orgs || []).map((o) => {
     if (!o.found) return `<li><strong>${esc(o.name)}</strong> — nada publicado</li>`;
     const acts = o.acts ? `, ${o.acts} atos` : '';
-    return `<li><strong>${esc(o.name)}</strong> — ${o.pubs} publicações${acts} (${pagesText(o.ranges)})</li>`;
+    const nc = [];
+    if (o.nomeacoes) nc.push(`${o.nomeacoes} nomeação(ões)`);
+    if (o.convocacoes) nc.push(`${o.convocacoes} convocação(ões)`);
+    const extra = nc.length ? ` · ${nc.join(', ')}` : '';
+    return `<li><strong>${esc(o.name)}</strong> — ${o.pubs} publicações${acts}${extra} (${pagesText(o.ranges)})</li>`;
   });
   if (s.mentions != null && (state.config.keywords || []).length) {
     lines.push(`<li><strong>Palavras-chave</strong> — ${s.mentions ? `${s.mentions} ocorrências` : 'nenhuma ocorrência'}</li>`);
@@ -225,12 +283,20 @@ function bind() {
 
   $('#dia-list').addEventListener('click', onEditionAction);
 
+  $('#dia-orgs-chips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-org-remove]');
+    if (!btn) return;
+    e.preventDefault();
+    const idx = Number(btn.dataset.orgRemove);
+    const cur = selectedOrgs();
+    if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return;
+    setSelectedOrgs(cur.filter((_, i) => i !== idx));
+  });
+
   $('#dia-org-pick').addEventListener('change', (e) => {
     const v = e.target.value;
     if (!v) return;
-    const box = $('#dia-orgs');
-    const cur = lines(box.value);
-    if (!cur.includes(v)) box.value = [...cur, v].join('\n');
+    addOrgFromPick(v);
     e.target.value = '';
   });
 
@@ -238,13 +304,14 @@ function bind() {
     e.preventDefault();
     const msg = $('#dia-cfg-msg');
     const body = {
-      orgs: lines($('#dia-orgs').value),
+      orgs: selectedOrgs(),
       keywords: lines($('#dia-keywords').value),
       auto: $('#dia-auto').checked,
       time: $('#dia-time').value,
       days: [...document.querySelectorAll('#dia-days input:checked')].map((i) => Number(i.value)),
       sendEmail: $('#dia-send-email').checked,
       sendTrecho: $('#dia-trecho').checked,
+      sendCompleto: $('#dia-completo')?.checked !== false,
       emailTo: $('#dia-email-to').value,
     };
     try {
