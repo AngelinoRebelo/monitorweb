@@ -85,3 +85,25 @@ def test_relatorio_e_email():
     assert "R$ 1.234,50" in html and "IMPORTANTE" in html and "&lt;atrasados&gt;" in html
     mail = report.email_html(data)
     assert "Resumo &lt;b&gt;." in mail and "1 publicações, 1 atos" in mail
+
+
+def test_parte_i_em_varios_cadernos(monkeypatch, tmp_path):
+    """A Parte I às vezes vem em dois PDFs: os dois são lidos, com páginas do jornal completo."""
+    por_arquivo = {
+        "caderno-1.pdf": [doerj.Block(1, "Secretaria de Estado de Educação", True), doerj.Block(2, "ato A")],
+        "caderno-2.pdf": [doerj.Block(1, "Controladoria Geral do Estado", True), doerj.Block(3, "ato B")],
+        "caderno-3.pdf": [doerj.Block(1, "Plenário", True)],
+        "caderno-4.pdf": [doerj.Block(1, "Atos da Mesa Diretora", True)],
+    }
+    monkeypatch.setattr(doerj, "read_blocks", lambda f: [doerj.Block(b.page, b.text, b.heading)
+                                                         for b in por_arquivo[f.name]])
+    info = {"cadernos": [
+        {"label": "Parte I (Poder Executivo)", "pages": 5, "offset": 0, "file": "caderno-1.pdf"},
+        {"label": "Parte I (Poder Executivo)", "pages": 37, "offset": 5, "file": "caderno-2.pdf"},
+        {"label": "Parte IB - (Tribunal de Contas)", "pages": 2, "offset": 42, "file": "caderno-3.pdf"},
+        {"label": "Parte II (Poder Legislativo)", "pages": 35, "offset": 44, "file": "caderno-4.pdf"},
+    ]}
+    blocks = engine.executive_blocks(info, tmp_path)
+    assert doerj.org_names(blocks) == ["Controladoria Geral do Estado", "Secretaria de Estado de Educação"]
+    secs = doerj.find_sections(blocks, "controladoria geral do estado")
+    assert [(s.page_start, s.page_end) for s in secs] == [(6, 8)]

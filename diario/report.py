@@ -88,7 +88,7 @@ def _people(a: dict) -> str:
 
 def _org_html(o: dict) -> str:
     acts = o.get("acts") or []
-    h = [f'<h2>{e(o["name"])} <span class="pg">· {_ranges(o["ranges"])} da Parte I</span></h2>'
+    h = [f'<h2>{e(o["name"])} <span class="pg">· {_ranges(o["ranges"])} do jornal</span></h2>'
          if o["found"] else f'<h2>{e(o["name"])}</h2>']
     if not o["found"]:
         h.append('<p class="muted">Nenhuma publicação deste órgão nesta edição.</p>')

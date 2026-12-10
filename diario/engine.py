@@ -289,6 +289,21 @@ def fetch_edition(day: str, shared: Path, reanalyze: bool) -> dict | None:
     return info
 
 
+_EXECUTIVO = re.compile(r"^parte i\b")  # «Parte I (Poder Executivo)»; não pega «Parte IB» nem «Parte II»
+
+
+def executive_blocks(info: dict, d: Path) -> list[doerj.Block]:
+    """Blocos de todos os cadernos da Parte I (Poder Executivo), que às vezes vem dividida em
+    mais de um PDF. As páginas ficam na numeração do jornal completo (offset do caderno)."""
+    cads = [c for c in info["cadernos"] if _EXECUTIVO.match(doerj.norm(c["label"]))] or info["cadernos"][:1]
+    blocks: list[doerj.Block] = []
+    for c in cads:
+        for b in doerj.read_blocks(d / c["file"]):
+            b.page += c.get("offset", 0)
+            blocks.append(b)
+    return blocks
+
+
 def run(day: str, shared: Path, out: Path, cfg: dict, reanalyze: bool) -> dict | None:
     info = fetch_edition(day, shared, reanalyze)
     if not info:
@@ -298,7 +313,7 @@ def run(day: str, shared: Path, out: Path, cfg: dict, reanalyze: bool) -> dict |
     files = [d / c["file"] for c in info["cadernos"]]
 
     emit(stage="Lendo a Parte I e localizando os órgãos", progress=0.3)
-    blocks = doerj.read_blocks(files[0])
+    blocks = executive_blocks(info, d)
     (shared / "orgaos.json").write_text(json.dumps(doerj.org_names(blocks), ensure_ascii=False))
     orgs, ranges = [], []
     for org in cfg.get("orgs") or []:
@@ -317,7 +332,10 @@ def run(day: str, shared: Path, out: Path, cfg: dict, reanalyze: bool) -> dict |
     trecho = out / "trecho.pdf"
     trecho.unlink(missing_ok=True)
     if merged:
-        doerj.extract_pages(files[0], trecho, merged)
+        completo = d / "completo.pdf"
+        if not completo.exists():
+            doerj.merge(files, completo)
+        doerj.extract_pages(completo, trecho, merged)
 
     ai = AI()
     cache = shared / "ia"
@@ -329,7 +347,7 @@ def run(day: str, shared: Path, out: Path, cfg: dict, reanalyze: bool) -> dict |
         if not o["pubs"]:
             continue
         if not ai.provider:
-            ai_note = "A análise por IA está desligada: o administrador precisa definir GROQ_API_KEY na Railway."
+            ai_note = "A análise por IA está desligada: o administrador precisa definir GROQ_API_KEY nos secrets do Fly."
             continue
 
         def prog(n: int, o=o) -> None:
