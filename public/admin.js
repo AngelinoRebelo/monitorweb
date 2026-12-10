@@ -104,7 +104,7 @@ async function refresh() {
     mailEl.classList.remove('warn-text');
   } else {
     mailEl.textContent =
-      'E-mail ainda não configurado no Railway (RESEND_API_KEY ou BREVO_API_KEY + MAIL_FROM).';
+      'E-mail ainda não configurado nos secrets do Fly (RESEND_API_KEY ou BREVO_API_KEY + MAIL_FROM).';
     mailEl.classList.add('warn-text');
   }
   renderUsers(data.users || []);

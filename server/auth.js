@@ -48,7 +48,7 @@ function authSecret() {
   if (secret) return secret;
   if (process.env.NODE_ENV === 'production' || process.env.RAILWAY_ENVIRONMENT) {
     console.warn(
-      '[auth] SESSION_SECRET não definido — use uma chave forte no Railway. Gerando temporária (sessões caem no redeploy).'
+      '[auth] SESSION_SECRET não definido — use uma chave forte nos secrets do Fly. Gerando temporária (sessões caem no redeploy).'
     );
   }
   if (!globalThis.__mwSessionSecret) {

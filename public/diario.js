@@ -82,7 +82,7 @@ function renderStatus() {
   }
   const note = $('#dia-ai-note');
   const warns = [];
-  if (!state.ai) warns.push('A análise por IA está desligada: falta a chave GROQ_API_KEY na Railway (o relatório lista as publicações sem explicar).');
+  if (!state.ai) warns.push('A análise por IA está desligada: falta a chave GROQ_API_KEY nos secrets do Fly (o relatório lista as publicações sem explicar).');
   if (!state.mail) warns.push('O e-mail do site não está configurado (BREVO_API_KEY e MAIL_FROM).');
   note.hidden = !warns.length;
   note.textContent = warns.join(' ');
