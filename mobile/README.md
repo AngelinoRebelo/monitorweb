@@ -32,7 +32,7 @@ O AVD `MonitorWeb_Lite` usa 1024 MB RAM, 2 cores e tela 720×1280.
 ```bash
 cd mobile
 npm install
-npm run prepare:prod    # aponta para https://monitorweb-production.up.railway.app
+npm run prepare:prod    # aponta para https://monitorweb-br.fly.dev
 # se ainda não existir a pasta android/:
 npx cap add android
 npm run sync
@@ -75,7 +75,7 @@ O APK fica em `public/downloads/MonitorWeb.apk` e aparece na tela de login + pai
 ```bash
 cd mobile
 ./scripts/publish-apk.sh
-# depois: commit + push (+ railway up) na raiz do repo
+# depois: commit + push na raiz do repo (deploy automático no Fly)
 ```
 
 Sem `keystore.properties`, o script publica o APK **debug** (assinado, instalável com “fontes desconhecidas”).

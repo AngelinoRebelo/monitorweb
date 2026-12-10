@@ -16,7 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 const mode = (process.argv[2] || 'prod').toLowerCase();
 
-const PROD_URL = 'https://monitorweb-production.up.railway.app';
+const PROD_URL = 'https://monitorweb-br.fly.dev';
 /** 10.0.2.2 = localhost da máquina host vista pelo emulador Android */
 const LOCAL_URL = process.env.MONITORWEB_URL || 'http://10.0.2.2:3000';
 

@@ -46,12 +46,22 @@ npm run open           # Android Studio
 
 Detalhes, keystore e publicação: [`mobile/README.md`](mobile/README.md).
 
-## Railway
+## Fly.io (produção)
 
-1. Conecte este repositório no Railway
-2. Crie um **Volume** montado em `/data` (persistência dos monitores)
-3. A variável `PORT` é injetada automaticamente
-4. Deploy — o start command é `npm start`
+O app roda no Fly.io, região **São Paulo (`gru`)**, app `monitorweb-br` → https://monitorweb-br.fly.dev
+
+- Configuração em [`fly.toml`](fly.toml): uma máquina sempre ligada (o agendador e o SSE precisam disso), 1 GB de RAM, health check em `/api/health`
+- Volume `monitorweb_data` montado em `/data` (banco JSON, diário, pagamentos), com snapshots diários
+- Build pelo `Dockerfile` (Node + Python do Diário Oficial)
+
+```bash
+fly deploy                       # publicar
+fly logs -a monitorweb-br        # logs
+fly ssh console -a monitorweb-br # shell na máquina
+fly secrets list -a monitorweb-br
+```
+
+Segredos (`fly secrets set NOME=valor -a monitorweb-br`): `APP_BASE_URL`, `SESSION_SECRET`, `BREVO_API_KEY`, `MAIL_FROM`, `GROQ_API_KEY`, `FETCH_RELAY_URL`, `FETCH_RELAY_SECRET`, `PROXY_URL`.
 
 Variáveis opcionais:
 
@@ -59,16 +69,18 @@ Variáveis opcionais:
 |------------|----------|------------------------------|
 | `PORT`     | `3000`   | Porta HTTP                   |
 | `DATA_DIR` | `./data` | Pasta do banco JSON          |
-| `PROXY_URL` | —       | Proxy HTTP(S) de saída (útil para SEI/RJ a partir do Railway) |
+| `PROXY_URL` | —       | Proxy HTTP(S) de saída |
 | `FETCH_TIMEOUT_MS` | `20000` | Timeout de busca por página |
+
+O antigo deploy no Railway (`railway.toml`) fica até a migração ser concluída.
 
 ### SEI / sites do governo
 
-Alguns sites (como `sei.rj.gov.br`) **não respondem a servidores no exterior**. No Railway (EUA) a checagem pode dar timeout.
+Alguns sites (como `sei.rj.gov.br`) **não respondem a servidores no exterior**. Fora do Brasil a checagem pode dar timeout; rodando no Fly em `gru` o acesso costuma ser direto.
 
 **Solução incluída:** relay em São Paulo (`relay/`, Fly.io região `gru`).
 
-No Railway:
+Se ainda precisar do relay:
 
 | Variável | Exemplo |
 |----------|---------|
@@ -83,4 +95,4 @@ Veja `relay/README.md` para o deploy.
 - **Navegador / PWA:** clique em “Ativar notificações” e, se quiser, “Instalar no PC”
 - **Desktop local:** deixe “Notificações do sistema” ligado; requer `notify-send` (libnotify)
 
-No Railway, as notificações de desktop do servidor não chegam ao seu PC — use as do navegador/PWA com o painel aberto (ou instalado).
+No servidor (Fly), as notificações de desktop do servidor não chegam ao seu PC — use as do navegador/PWA com o painel aberto (ou instalado).

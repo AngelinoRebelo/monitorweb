@@ -6,7 +6,7 @@
     "allowMixedContent": false
   },
   "server": {
-    "url": "https://monitorweb-production.up.railway.app",
+    "url": "https://monitorweb-br.fly.dev",
     "cleartext": false,
     "androidScheme": "https"
   },

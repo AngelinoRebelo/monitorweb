@@ -4,7 +4,7 @@
  *   RESEND_API_KEY + MAIL_FROM
  *   BREVO_API_KEY + MAIL_FROM
  * Optional:
- *   APP_BASE_URL=https://monitorweb-production.up.railway.app
+ *   APP_BASE_URL=https://monitorweb-br.fly.dev
  */
 
 import { fetch as undiciFetch } from 'undici';
@@ -28,13 +28,13 @@ export function mailProvider() {
 export function appBaseUrl(req) {
   const envUrl = (process.env.APP_BASE_URL || '').replace(/\/$/, '');
   if (envUrl) return envUrl;
-  if (process.env.RAILWAY_PUBLIC_DOMAIN) {
-    return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  if (process.env.FLY_APP_NAME) {
+    return `https://${process.env.FLY_APP_NAME}.fly.dev`;
   }
   if (req) {
     return `${req.protocol}://${req.get('host')}`;
   }
-  return 'https://monitorweb-production.up.railway.app';
+  return 'https://monitorweb-br.fly.dev';
 }
 
 /** PNG logo for email clients (SVG is poorly supported in Gmail/Outlook). */
