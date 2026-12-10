@@ -1,5 +1,5 @@
 /**
- * Transactional email via HTTPS APIs (Railway Hobby blocks outbound SMTP).
+ * Transactional email via HTTPS APIs (hosting providers often block outbound SMTP).
  * Configure one of:
  *   RESEND_API_KEY + MAIL_FROM
  *   BREVO_API_KEY + MAIL_FROM
@@ -160,7 +160,7 @@ export async function sendMail({ to, subject, html, text, attachments }) {
     return sendWithBrevo({ to, subject, html: brandedHtml, text, attachments });
   }
   throw new Error(
-    'E-mail não configurado. Defina RESEND_API_KEY (ou BREVO_API_KEY) e MAIL_FROM no Railway.'
+    'E-mail não configurado. Defina RESEND_API_KEY (ou BREVO_API_KEY) e MAIL_FROM nos secrets do Fly.'
   );
 }
 

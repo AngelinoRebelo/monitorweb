@@ -346,7 +346,7 @@ async function sendEdition(uid, day) {
   const to = recipients(uid);
   let result;
   if (!isMailConfigured()) {
-    result = { ok: false, error: 'E-mail do site não configurado (BREVO_API_KEY e MAIL_FROM na Railway).' };
+    result = { ok: false, error: 'E-mail do site não configurado (BREVO_API_KEY e MAIL_FROM nos secrets do Fly).' };
   } else if (!to.length) {
     result = { ok: false, error: 'Nenhum destinatário.' };
   } else {

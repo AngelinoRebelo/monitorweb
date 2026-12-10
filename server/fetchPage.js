@@ -120,7 +120,7 @@ export function formatFetchError(err, url = '') {
   }
   if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT' || /timeout/i.test(detail)) {
     if (isSei) {
-      return 'Timeout no SEI a partir do Railway. O SEI bloqueia/não responde de servidores nos EUA — configure PROXY_URL (Brasil) ou rode o monitor localmente.';
+      return 'Timeout no SEI a partir do servidor. O SEI bloqueia/não responde a alguns servidores — confira o relay (FETCH_RELAY_URL) ou PROXY_URL no Brasil.';
     }
     return `Timeout de conexão com o site (${code || 'timeout'})`;
   }
@@ -132,11 +132,11 @@ export function formatFetchError(err, url = '') {
   }
 
   if (/fetch failed/i.test(detail) && isSei) {
-    return 'Falha ao acessar o SEI pelo Railway (rede bloqueada). Configure PROXY_URL no Brasil ou use o app em rede local.';
+    return 'Falha ao acessar o SEI pelo servidor (rede bloqueada). Confira o relay (FETCH_RELAY_URL) ou PROXY_URL no Brasil.';
   }
   if (/fetch failed/i.test(detail) && code) return `Falha de rede (${code})`;
   if (/fetch failed/i.test(detail)) {
-    return 'Falha de rede ao acessar o site (possível bloqueio do servidor de origem ao Railway)';
+    return 'Falha de rede ao acessar o site (possível bloqueio do site de origem ao servidor)';
   }
   return code ? `${detail} (${code})` : detail;
 }

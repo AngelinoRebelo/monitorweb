@@ -92,7 +92,7 @@ router.get('/health/outbound', async (req, res) => {
       raw: err?.message || String(err),
       code: err?.cause?.code || err?.code || null,
       hint: /sei\.rj\.gov\.br/i.test(target)
-        ? 'O SEI geralmente não responde a partir do Railway (EUA). Use PROXY_URL no Brasil ou rode localmente.'
+        ? 'O SEI pode bloquear servidores sem o relay. Confira FETCH_RELAY_URL ou PROXY_URL no Brasil.'
         : null,
     });
   }
