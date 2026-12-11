@@ -1018,7 +1018,7 @@ function userBillingSummary(u) {
 }
 
 function userHasPending(u) {
-  return u.resetPending || u.emailNotifyStatus === 'pending';
+  return u.resetPending || u.verifyPending || u.emailNotifyStatus === 'pending';
 }
 
 function filteredAdminUsers() {
@@ -1065,8 +1065,8 @@ function renderAdminDetail(u) {
   const badge = (key) =>
     key === 'email' && emailStatus === 'pending'
       ? '<span class="ba-dot is-warn" title="Pedido aguardando"></span>'
-      : key === 'conta' && u.resetPending
-        ? '<span class="ba-dot is-warn" title="Recuperação pendente"></span>'
+      : key === 'conta' && (u.resetPending || u.verifyPending)
+        ? `<span class="ba-dot is-warn" title="${u.verifyPending ? 'E-mail não confirmado' : 'Recuperação pendente'}"></span>`
         : key === 'sites'
           ? `<span class="ba-count">${sitesUsed}</span>`
           : '';
@@ -1193,6 +1193,19 @@ function renderAdminDetail(u) {
             'conta',
             `<h4>Conta e senha</h4>
             ${u.resetPending ? `<p class="hint warn-text">Recuperação de senha pendente desde ${formatDate(u.resetRequestedAt)}.</p>` : ''}
+            ${
+              u.verifyPending
+                ? `<div class="adm-actions">
+              <div><strong>E-mail não confirmado</strong><small>A conta só entra depois que o usuário clica no link${
+                u.verifySentAt ? ` (último envio ${formatDate(u.verifySentAt)})` : ''
+              }.</small></div>
+              <span class="adm-actions-btns">
+                <button type="button" class="btn small" data-action="resend-verify">Reenviar link</button>
+                <button type="button" class="btn small" data-action="confirm-email">Confirmar manualmente</button>
+              </span>
+            </div>`
+                : ''
+            }
             <div class="adm-actions">
               <div><strong>${u.active ? 'Desativar conta' : 'Ativar conta'}</strong><small>${
                 u.active ? 'Bloqueia o login e pausa o uso.' : 'Libera o login novamente.'
@@ -1252,6 +1265,7 @@ function renderUsers(users) {
           <span class="adm-item-meta">
             <span class="status ${ok ? 'ok' : 'error'}">${ok ? 'liberado' : 'bloqueado'}</span>
             ${u.active ? '' : '<span class="status error">desativada</span>'}
+            ${u.verifyPending ? '<span class="status warn">e-mail não confirmado</span>' : ''}
             <span>Sites ${Number(u.monitorCount) || 0}/${Number(u.maxMonitors) || 0}</span>
           </span>
         </button>`;
@@ -1925,6 +1939,17 @@ els.usersList?.addEventListener('click', async (e) => {
       if (!password) return;
       await api(`/admin/users/${id}/password`, { method: 'POST', body: JSON.stringify({ password }) });
       adminFlash(`Senha de ${user.email} redefinida.`);
+    }
+    if (action === 'resend-verify') {
+      await api(`/admin/users/${id}/resend-verify`, { method: 'POST', body: '{}' });
+      adminFlash(`Link de confirmação reenviado para ${user.email}.`);
+      await refreshAdmin();
+    }
+    if (action === 'confirm-email') {
+      if (!confirm(`Confirmar o e-mail de ${user.email} sem o clique no link?`)) return;
+      await api(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ emailVerified: true }) });
+      adminFlash(`E-mail de ${user.email} confirmado.`);
+      await refreshAdmin();
     }
     if (action === 'reset-link' || action === 'send-email') {
       const data = await api(`/admin/users/${id}/reset-link`, {

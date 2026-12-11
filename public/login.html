@@ -156,8 +156,13 @@
                 placeholder="mínimo 8 caracteres"
               />
             </label>
+            <div id="auth-captcha" class="auth-captcha" hidden></div>
             <p id="auth-error" class="auth-error" hidden></p>
             <p id="auth-ok" class="hint" hidden></p>
+            <div id="auth-verify" class="auth-verify" hidden>
+              <p id="auth-verify-msg"></p>
+              <button type="button" class="btn small" id="auth-verify-resend">Reenviar e-mail de confirmação</button>
+            </div>
             <div id="auth-paywall" class="auth-paywall" hidden>
               <p id="auth-paywall-msg" class="auth-error">
                 Sua conta está bloqueada. É necessário pagar um plano para acessar novamente.

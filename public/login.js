@@ -13,6 +13,10 @@ const els = {
   paywall: $('#auth-paywall'),
   paywallMsg: $('#auth-paywall-msg'),
   paywallBtn: $('#auth-paywall-btn'),
+  captcha: $('#auth-captcha'),
+  verify: $('#auth-verify'),
+  verifyMsg: $('#auth-verify-msg'),
+  verifyResend: $('#auth-verify-resend'),
   password: $('#password'),
   passwordField: $('#password-field'),
   tabRegister: $('#tab-register'),
@@ -128,6 +132,97 @@ if (stage && window.matchMedia('(pointer: fine)').matches) {
 let mode = null;
 let registrationOpen = false;
 
+// ---------------------------------------------------------------- Cloudflare Turnstile
+let turnstileSiteKey = null;
+let turnstileWidget = null;
+let turnstileToken = '';
+let turnstileReady = null;
+
+function loadTurnstile() {
+  if (turnstileReady) return turnstileReady;
+  turnstileReady = new Promise((resolve, reject) => {
+    window.onTurnstileLoad = () => resolve(window.turnstile);
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad';
+    s.async = true;
+    s.defer = true;
+    s.onerror = () => reject(new Error('Não foi possível carregar a verificação anti-robô.'));
+    document.head.appendChild(s);
+  });
+  return turnstileReady;
+}
+
+async function mountTurnstile() {
+  if (!turnstileSiteKey || !els.captcha) return;
+  els.captcha.hidden = false;
+  try {
+    const ts = await loadTurnstile();
+    if (turnstileWidget != null) return;
+    turnstileWidget = ts.render(els.captcha, {
+      sitekey: turnstileSiteKey,
+      theme: 'dark',
+      language: 'pt-br',
+      callback: (t) => {
+        turnstileToken = t;
+      },
+      'expired-callback': () => {
+        turnstileToken = '';
+      },
+      'error-callback': () => {
+        turnstileToken = '';
+      },
+    });
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+function resetTurnstile() {
+  turnstileToken = '';
+  if (turnstileWidget != null && window.turnstile) window.turnstile.reset(turnstileWidget);
+}
+
+/** Corpo com o token do Turnstile (quando ativo). */
+function withCaptcha(body) {
+  return turnstileSiteKey ? { ...body, turnstileToken } : body;
+}
+
+// ---------------------------------------------------------------- confirmação de e-mail
+let pendingVerifyEmail = '';
+
+function showVerify(message, email) {
+  pendingVerifyEmail = email || pendingVerifyEmail;
+  if (els.verifyMsg) els.verifyMsg.textContent = message;
+  if (els.verify) els.verify.hidden = false;
+  els.error.hidden = true;
+  els.ok.hidden = true;
+}
+
+function hideVerify() {
+  if (els.verify) els.verify.hidden = true;
+}
+
+els.verifyResend?.addEventListener('click', async () => {
+  const email = pendingVerifyEmail || $('#email').value.trim();
+  if (!email) return showError('Informe o e-mail da conta.');
+  if (turnstileSiteKey && !turnstileToken) return showError('Confirme que você não é um robô e clique de novo.');
+  els.verifyResend.disabled = true;
+  try {
+    const data = await api('/auth/verify/resend', {
+      method: 'POST',
+      body: JSON.stringify(withCaptcha({ email })),
+    });
+    showVerify(data.message, email);
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    resetTurnstile();
+    setTimeout(() => {
+      els.verifyResend.disabled = false;
+    }, 3000);
+  }
+});
+
 async function api(path, options = {}) {
   const res = await fetch(`/api${path}`, {
     credentials: 'same-origin',
@@ -218,6 +313,8 @@ function setMode(next) {
   els.error.hidden = true;
   els.ok.hidden = true;
   hidePaywall();
+  hideVerify();
+  void mountTurnstile();
   // Focus first field after expand
   requestAnimationFrame(() => {
     const email = $('#email');
@@ -252,23 +349,38 @@ els.form.addEventListener('submit', async (e) => {
   els.ok.hidden = true;
   hidePaywall();
   els.submit.disabled = true;
+  hideVerify();
   const email = $('#email').value.trim();
   const password = els.password.value;
+  if (turnstileSiteKey && !turnstileToken) {
+    showError('Confirme que você não é um robô (quadro acima) e envie de novo.');
+    els.submit.disabled = false;
+    return;
+  }
   try {
     if (mode === 'forgot') {
       const data = await api('/auth/forgot', {
         method: 'POST',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify(withCaptcha({ email })),
       });
       showOk(data.message || 'Pedido registrado.');
       return;
     }
-    await api(mode === 'login' ? '/auth/login' : '/auth/register', {
+    const data = await api(mode === 'login' ? '/auth/login' : '/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(withCaptcha({ email, password })),
     });
+    if (data.pendingVerification) {
+      els.password.value = '';
+      showVerify(data.message, data.email);
+      return;
+    }
     window.location.href = '/';
   } catch (err) {
+    if (err.code === 'EMAIL_NOT_VERIFIED') {
+      showVerify(err.message, err.data?.email || email);
+      return;
+    }
     if (mode === 'login' && (err.code === 'PAYMENT_REQUIRED' || err.status === 402)) {
       // Só após tentativa de login com conta bloqueada.
       showPaywall(err.message);
@@ -276,6 +388,7 @@ els.form.addEventListener('submit', async (e) => {
     }
     showError(err.message);
   } finally {
+    resetTurnstile();
     if (els.submit && els.paywall?.hidden !== false) {
       els.submit.disabled = false;
     } else if (els.submit && els.paywall && !els.paywall.hidden) {
@@ -307,6 +420,22 @@ els.form.addEventListener('submit', async (e) => {
       }
     }
     registrationOpen = Boolean(status.registrationOpen);
+    turnstileSiteKey = status.turnstileSiteKey || null;
+    if (mode) void mountTurnstile();
+    const q = new URLSearchParams(location.search);
+    const v = q.get('verify');
+    if (v) {
+      setMode('login');
+      if (q.get('email')) $('#email').value = q.get('email');
+      if (v === 'expired') {
+        showVerify('O link de confirmação expirou. Peça um novo abaixo.', q.get('email') || '');
+      } else if (v === 'ok') {
+        showOk('E-mail confirmado. Entre com sua senha.');
+      } else {
+        showError('Link de confirmação inválido ou já usado. Se já confirmou, é só entrar.');
+      }
+      history.replaceState(null, '', '/login.html');
+    }
     if (els.tabRegister) {
       els.tabRegister.disabled = !registrationOpen;
       els.tabRegister.hidden = !registrationOpen;

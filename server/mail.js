@@ -197,6 +197,37 @@ export async function sendPasswordResetEmail({ to, resetUrl, expiresAt }) {
   return sendMail({ to, subject, html, text });
 }
 
+export async function sendEmailVerificationEmail({ to, verifyUrl, expiresAt }) {
+  const subject = 'MonitorWeb — confirme seu e-mail';
+  const expLabel = expiresAt ? new Date(expiresAt).toLocaleString('pt-BR') : 'em breve';
+  const text = [
+    'Falta pouco para ativar sua conta no MonitorWeb.',
+    '',
+    'Confirme seu e-mail abrindo este link:',
+    verifyUrl,
+    '',
+    `O link expira em: ${expLabel}`,
+    '',
+    'Se você não criou esta conta, ignore este e-mail: nada será ativado.',
+  ].join('\n');
+
+  const html = `
+  <div style="font-family:Arial,sans-serif;line-height:1.5;color:#123126;max-width:560px">
+    <h2 style="margin:0 0 12px">Confirme seu e-mail</h2>
+    <p>Falta pouco para ativar sua conta no <strong>MonitorWeb</strong>. Clique no botão para confirmar que este e-mail é seu.</p>
+    <p style="margin:24px 0">
+      <a href="${verifyUrl}" style="background:#d4a24c;color:#1a1408;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:700;display:inline-block">
+        Confirmar e-mail
+      </a>
+    </p>
+    <p style="font-size:13px;color:#556">Ou copie e cole no navegador:<br/><a href="${verifyUrl}">${verifyUrl}</a></p>
+    <p style="font-size:13px;color:#556">O link expira em: ${expLabel}</p>
+    <p style="font-size:13px;color:#556">Se você não criou esta conta, ignore este e-mail: nada será ativado.</p>
+  </div>`;
+
+  return sendMail({ to, subject, html, text });
+}
+
 export async function sendChangeNotificationEmail({ to, monitorName, summary, url, appUrl }) {
   const subject = `MonitorWeb — mudança em ${monitorName}`;
   const text = [
