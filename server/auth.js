@@ -18,7 +18,9 @@ import {
   sendPasswordResetEmail,
   sendWelcomeEmail,
   sendAdminNewUserEmail,
+  sendEmailVerificationEmail,
 } from './mail.js';
+import { rateLimit, requireTurnstile, turnstileSiteKey } from './security.js';
 import {
   getBillingState,
   getEffectiveEmailDailyLimit,
@@ -39,6 +41,8 @@ const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const COOKIE_NAME = 'mw_session';
 const SESSION_DAYS = 30;
 const RESET_HOURS = 2;
+const VERIFY_HOURS = 48;
+const VERIFY_RESEND_COOLDOWN_MS = 60 * 1000;
 const DEFAULT_MAX_MONITORS = Number(process.env.DEFAULT_MAX_MONITORS) || 10;
 const DEFAULT_EMAIL_DAILY_LIMIT = Number(process.env.DEFAULT_EMAIL_DAILY_LIMIT) || 10;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -205,6 +209,12 @@ function normalizeUser(user, { isFirst = false } = {}) {
     billingGraceFromPaidAt: user.billingGraceFromPaidAt || null,
     billingGraceForExpiresAt: user.billingGraceForExpiresAt || null,
     welcomeEmailSentAt: user.welcomeEmailSentAt || null,
+    // Contas antigas (sem o campo) contam como confirmadas; só cadastros novos nascem pendentes.
+    emailVerified: user.emailVerified !== false,
+    emailVerifiedAt: user.emailVerifiedAt || null,
+    verifyTokenHash: user.verifyTokenHash || null,
+    verifyExpires: user.verifyExpires || null,
+    verifySentAt: user.verifySentAt || null,
     resetTokenHash: user.resetTokenHash || null,
     resetExpires: user.resetExpires || null,
     resetRequestedAt: user.resetRequestedAt || null,
@@ -280,6 +290,9 @@ function publicUser(user) {
     // Admin sempre; Diário pago vale sozinho; liberação manual do admin segue a conta ativa.
     diarioAccess:
       user.role === 'admin' || diarioPaidActive(user) || (user.diarioAllowed === true && accessOk),
+    emailVerified: user.emailVerified !== false,
+    verifyPending: user.emailVerified === false,
+    verifySentAt: user.verifySentAt || null,
     resetPending: Boolean(user.resetTokenHash && user.resetExpires && Date.parse(user.resetExpires) > Date.now()),
     resetRequestedAt: user.resetRequestedAt || null,
   };
@@ -412,12 +425,80 @@ function clearReset(userId) {
   });
 }
 
+function createVerifyTokenForUser(userId) {
+  const token = randomBytes(32).toString('hex');
+  const expires = new Date(Date.now() + VERIFY_HOURS * 60 * 60 * 1000).toISOString();
+  updateUserRecord(userId, {
+    verifyTokenHash: hashToken(token),
+    verifyExpires: expires,
+    verifySentAt: new Date().toISOString(),
+  });
+  return { token, expires };
+}
+
+/** Gera um link novo e envia o e-mail de confirmação. Devolve true se o Brevo aceitou. */
+async function sendVerification(user, req) {
+  const { token, expires } = createVerifyTokenForUser(user.id);
+  const verifyUrl = `${appBaseUrl(req)}/api/auth/verify?token=${token}`;
+  try {
+    await sendEmailVerificationEmail({ to: user.email, verifyUrl, expiresAt: expires });
+    return true;
+  } catch (err) {
+    console.error('[auth] e-mail de confirmação', err?.message || err);
+    return false;
+  }
+}
+
+/** Boas-vindas ao usuário e aviso aos admins (depois que o e-mail é confirmado). */
+function sendWelcomeAndAdminAlerts(saved, req, { isFirst = false } = {}) {
+  if (!isMailConfigured() || !saved) return;
+  const base = appBaseUrl(req);
+  const trialInfo = getTrialDefaults();
+  void sendWelcomeEmail({
+    to: saved.email,
+    trialDays: trialInfo.days,
+    trialSites: saved.maxMonitors,
+    trialEndsAt: saved.billingTrialEndsAt,
+    appUrl: base,
+  })
+    .then(() => updateUserRecord(saved.id, { welcomeEmailSentAt: new Date().toISOString() }))
+    .catch((err) => console.error('[auth] welcome email', err?.message || err));
+
+  if (isFirst) return;
+  for (const adminEmail of getAdminNotifyEmails()) {
+    if (adminEmail === saved.email) continue;
+    void sendAdminNewUserEmail({
+      to: adminEmail,
+      userEmail: saved.email,
+      userId: saved.id,
+      createdAt: saved.createdAt,
+      trialEndsAt: saved.billingTrialEndsAt,
+      maxMonitors: saved.maxMonitors,
+      emailDailyLimit: saved.emailNotifyDailyLimit,
+      role: saved.role,
+      appUrl: base,
+    }).catch((err) => console.error('[auth] admin new-user email', err?.message || err));
+  }
+}
+
+/** Marca o e-mail como confirmado e reinicia o trial a partir de agora. */
+function markEmailVerified(userId) {
+  const trial = getTrialDefaults();
+  return updateUserRecord(userId, {
+    emailVerified: true,
+    emailVerifiedAt: new Date().toISOString(),
+    verifyTokenHash: null,
+    verifyExpires: null,
+    billingTrialEndsAt: new Date(Date.now() + trial.days * 24 * 60 * 60 * 1000).toISOString(),
+  });
+}
+
 export function attachUser(req, _res, next) {
   const cookies = parseCookies(req);
   const payload = verifySessionToken(cookies[COOKIE_NAME]);
   if (payload) {
     const user = findUserById(payload.uid);
-    if (user && user.active !== false) req.user = publicUser(user);
+    if (user && user.active !== false && user.emailVerified !== false) req.user = publicUser(user);
   }
   next();
 }
@@ -538,6 +619,8 @@ authRouter.get('/status', (req, res) => {
     user: req.user || null,
     registrationOpen: registrationOpen(),
     hasUsers: users.length > 0,
+    turnstileSiteKey: turnstileSiteKey(),
+    emailVerification: isMailConfigured(),
   });
 });
 
@@ -546,7 +629,11 @@ authRouter.get('/me', (req, res) => {
   res.json({ user: req.user, quota: getUserQuota(req.user.id) });
 });
 
-authRouter.post('/register', (req, res) => {
+authRouter.post(
+  '/register',
+  rateLimit('register', { max: 5, windowMin: 60 }),
+  requireTurnstile,
+  async (req, res) => {
   if (!registrationOpen()) {
     return res.status(403).json({
       error: 'Cadastro fechado pelo administrador (ALLOW_REGISTER=false).',
@@ -562,12 +649,22 @@ authRouter.post('/register', (req, res) => {
   if (password.length < 8) {
     return res.status(400).json({ error: 'Senha deve ter pelo menos 8 caracteres' });
   }
-  if (findUserByEmail(email)) {
+  const existing = findUserByEmail(email);
+  if (existing && existing.emailVerified !== false) {
     return res.status(409).json({ error: 'Este e-mail já está cadastrado' });
+  }
+  if (existing) {
+    // Cadastro anterior nunca confirmado: troca a senha e manda um link novo.
+    // Seguro porque a conta só abre depois que o dono do e-mail clica no link.
+    updateUserRecord(existing.id, { passwordHash: hashPassword(password) });
+    const sent = await sendVerification(findUserById(existing.id), req);
+    return res.status(201).json(pendingVerificationBody(email, sent));
   }
 
   const users = readUsersRaw();
   const isFirst = users.length === 0;
+  // O primeiro usuário (admin) e servidores sem e-mail configurado não exigem confirmação.
+  const needsVerify = !isFirst && isMailConfigured();
   const createdAt = new Date().toISOString();
   const trial = getTrialDefaults();
   const trialEndsAt = new Date(
@@ -586,56 +683,97 @@ authRouter.post('/register', (req, res) => {
       billingTrialEndsAt: trialEndsAt,
       emailNotifyAllowed: isFirst ? true : false,
       emailNotifyDailyLimit: isFirst ? DEFAULT_EMAIL_DAILY_LIMIT : trial.emailDailyLimit,
+      emailVerified: !needsVerify,
+      emailVerifiedAt: needsVerify ? null : createdAt,
     },
     { isFirst }
   );
   users.push(user);
   writeUsers(users.map((u, i) => normalizeUser(u, { isFirst: i === 0 && users.length === 1 })));
-  setSessionCookie(res, user.id);
 
+  if (needsVerify) {
+    const sent = await sendVerification(findUserById(user.id), req);
+    return res.status(201).json(pendingVerificationBody(email, sent));
+  }
+
+  setSessionCookie(res, user.id);
   const saved = findUserById(user.id);
   const pub = publicUser(saved);
   res.status(201).json({ user: pub });
-
-  // Welcome + admin alert (async; do not block registration response).
-  if (isMailConfigured() && saved) {
-    const base = appBaseUrl(req);
-    const trialInfo = getTrialDefaults();
-    void sendWelcomeEmail({
-      to: saved.email,
-      trialDays: trialInfo.days,
-      trialSites: saved.maxMonitors,
-      trialEndsAt: saved.billingTrialEndsAt,
-      appUrl: base,
-    })
-      .then(() => updateUserRecord(saved.id, { welcomeEmailSentAt: new Date().toISOString() }))
-      .catch((err) => console.error('[auth] welcome email', err?.message || err));
-
-    if (!isFirst) {
-      for (const adminEmail of getAdminNotifyEmails()) {
-        if (adminEmail === saved.email) continue;
-        void sendAdminNewUserEmail({
-          to: adminEmail,
-          userEmail: saved.email,
-          userId: saved.id,
-          createdAt: saved.createdAt,
-          trialEndsAt: saved.billingTrialEndsAt,
-          maxMonitors: saved.maxMonitors,
-          emailDailyLimit: saved.emailNotifyDailyLimit,
-          role: saved.role,
-          appUrl: base,
-        }).catch((err) => console.error('[auth] admin new-user email', err?.message || err));
-      }
-    }
+  sendWelcomeAndAdminAlerts(saved, req, { isFirst });
   }
+);
+
+function pendingVerificationBody(email, sent) {
+  return {
+    pendingVerification: true,
+    email,
+    mailed: sent,
+    message: sent
+      ? `Enviamos um link de confirmação para ${email}. Abra o e-mail (veja também o spam) e clique em «Confirmar e-mail» para ativar a conta.`
+      : 'Conta criada, mas não conseguimos enviar o e-mail de confirmação agora. Use «Reenviar e-mail» em instantes.',
+  };
+}
+
+/** Link do e-mail: confirma, abre a sessão e leva ao painel. */
+authRouter.get('/verify', (req, res) => {
+  const token = String(req.query.token || '');
+  const hash = token ? hashToken(token) : '';
+  const user = hash ? readUsers().find((u) => u.verifyTokenHash === hash) : null;
+  if (!user) return res.redirect('/login.html?verify=invalid');
+  if (!user.verifyExpires || Date.parse(user.verifyExpires) <= Date.now()) {
+    return res.redirect(`/login.html?verify=expired&email=${encodeURIComponent(user.email)}`);
+  }
+  const saved = markEmailVerified(user.id);
+  if (saved?.active === false) return res.redirect('/login.html?verify=ok');
+  setSessionCookie(res, user.id);
+  sendWelcomeAndAdminAlerts(saved, req);
+  return res.redirect('/');
 });
 
-authRouter.post('/login', (req, res) => {
+/** Reenvia o link de confirmação (resposta genérica para não revelar quais e-mails existem). */
+authRouter.post(
+  '/verify/resend',
+  rateLimit('verify-resend', { max: 5, windowMin: 60, byEmail: true }),
+  requireTurnstile,
+  async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const generic = {
+      ok: true,
+      message: 'Se houver um cadastro aguardando confirmação, enviamos um novo link. Veja também o spam.',
+    };
+    if (!isValidEmail(email)) return res.json(generic);
+    const user = findUserByEmail(email);
+    if (!user || user.emailVerified !== false || !isMailConfigured()) return res.json(generic);
+    const last = user.verifySentAt ? Date.parse(user.verifySentAt) : 0;
+    if (Date.now() - last < VERIFY_RESEND_COOLDOWN_MS) {
+      return res.status(429).json({
+        error: 'Acabamos de enviar um link. Aguarde um minuto antes de pedir outro.',
+        code: 'RATE_LIMITED',
+      });
+    }
+    await sendVerification(user, req);
+    return res.json(generic);
+  }
+);
+
+authRouter.post(
+  '/login',
+  rateLimit('login', { max: 10, windowMin: 15, byEmail: true }),
+  requireTurnstile,
+  (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const password = String(req.body?.password || '');
   const user = findUserByEmail(email);
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return res.status(401).json({ error: 'E-mail ou senha incorretos' });
+  }
+  if (user.emailVerified === false) {
+    return res.status(403).json({
+      error: 'Confirme seu e-mail para entrar. Procure o link que enviamos (veja também o spam).',
+      code: 'EMAIL_NOT_VERIFIED',
+      email: user.email,
+    });
   }
   if (user.active === false) {
     return res.status(403).json({ error: 'Conta desativada. Contate o administrador.' });
@@ -652,7 +790,8 @@ authRouter.post('/login', (req, res) => {
     });
   }
   res.json({ user: pub });
-});
+  }
+);
 
 authRouter.post('/logout', (_req, res) => {
   clearSessionCookie(res);
@@ -718,7 +857,11 @@ authRouter.post('/change-password', (req, res) => {
 });
 
 /** User requests password recovery — e-mail is sent when mail is configured. */
-authRouter.post('/forgot', async (req, res) => {
+authRouter.post(
+  '/forgot',
+  rateLimit('forgot', { max: 5, windowMin: 60, byEmail: true }),
+  requireTurnstile,
+  async (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const mailOk = isMailConfigured();
   const generic = {
@@ -753,7 +896,8 @@ authRouter.post('/forgot', async (req, res) => {
         'Não foi possível enviar o e-mail agora. O administrador pode gerar o link no painel Admin.',
     });
   }
-});
+  }
+);
 
 authRouter.get('/reset/validate', (req, res) => {
   const token = String(req.query.token || '');
@@ -766,7 +910,7 @@ authRouter.get('/reset/validate', (req, res) => {
   res.json({ ok: true, email: user.email });
 });
 
-authRouter.post('/reset', (req, res) => {
+authRouter.post('/reset', rateLimit('reset', { max: 10, windowMin: 15 }), (req, res) => {
   const token = String(req.body?.token || '');
   const newPassword = String(req.body?.password || '');
   if (!token) return res.status(400).json({ error: 'Token inválido' });
@@ -780,6 +924,8 @@ authRouter.post('/reset', (req, res) => {
   if (!user) return res.status(400).json({ error: 'Link expirado ou inválido' });
   updateUserRecord(user.id, { passwordHash: hashPassword(newPassword) });
   clearReset(user.id);
+  // O link de recuperação chegou pelo e-mail: isso também confirma o endereço.
+  if (user.emailVerified === false) markEmailVerified(user.id);
   res.json({ ok: true, message: 'Senha atualizada. Faça login.' });
 });
 
@@ -823,6 +969,9 @@ adminRouter.patch('/users/:id', (req, res) => {
   if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
 
   const patch = {};
+  if (req.body?.emailVerified === true && user.emailVerified === false) {
+    markEmailVerified(user.id);
+  }
   if (req.body?.active != null) patch.active = Boolean(req.body.active);
   if (req.body?.maxMonitors != null) {
     patch.maxMonitors = Math.max(0, Math.min(1000, Number(req.body.maxMonitors) || 0));
@@ -921,6 +1070,16 @@ adminRouter.patch('/users/:id', (req, res) => {
     .then((m) => m.notifyAccount(pub))
     .catch(() => {});
   res.json({ user: pub });
+});
+
+adminRouter.post('/users/:id/resend-verify', async (req, res) => {
+  const user = findUserById(req.params.id);
+  if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
+  if (user.emailVerified !== false) return res.status(400).json({ error: 'Este e-mail já está confirmado.' });
+  if (!isMailConfigured()) return res.status(400).json({ error: 'E-mail não configurado no servidor.' });
+  const sent = await sendVerification(user, req);
+  if (!sent) return res.status(502).json({ error: 'O provedor de e-mail recusou o envio. Tente de novo.' });
+  res.json({ ok: true, user: publicUser(findUserById(user.id)) });
 });
 
 adminRouter.post('/users/:id/password', (req, res) => {
