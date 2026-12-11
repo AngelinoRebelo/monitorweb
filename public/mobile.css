@@ -881,3 +881,53 @@ body.auth-page .auth-card .btn.primary {
 body.is-native-app .android-download {
   display: none;
 }
+
+/* Anúncio do Diário: logo depois do formulário de acesso. */
+body.auth-page .auth-side {
+  display: contents;
+}
+
+body.auth-page .do-ad {
+  order: 4;
+  width: 100%;
+  padding: 18px;
+}
+
+body.auth-page .do-ad-cta {
+  width: 100%;
+  min-height: 48px;
+  margin-left: 0;
+}
+
+/* Destaque do Diário no Painel (celular): papel ao lado do texto, botão embaixo. */
+.do-promo {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 14px;
+  padding: 14px;
+}
+
+.do-promo-paper {
+  width: 64px;
+  height: 78px;
+}
+
+.do-promo-actions {
+  grid-column: 1 / -1;
+}
+
+.do-promo-actions .btn {
+  flex: 1;
+  min-height: 46px;
+}
+
+.do-promo-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+}
+
+.do-promo-title {
+  padding-right: 26px;
+}

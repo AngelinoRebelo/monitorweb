@@ -407,7 +407,22 @@ function syncDiarioNav(user = currentUser) {
   $('#nav-diario')?.classList.toggle('hidden', !has);
   $('#nav-diario-offer')?.classList.toggle('hidden', has || !user);
   if (has) initDiario(api);
+  syncDiarioPromo(user);
 }
+
+// Destaque do Diário no Painel para quem ainda não tem; dispensado por 15 dias no ×.
+const DO_PROMO_KEY = 'mw-do-promo-until';
+function syncDiarioPromo(user = currentUser) {
+  const box = document.getElementById('do-promo');
+  if (!box) return;
+  const snoozed = Number(localStorage.getItem(DO_PROMO_KEY) || 0) > Date.now();
+  box.hidden = !user || Boolean(user.diarioAccess) || snoozed;
+}
+document.getElementById('do-promo-cta')?.addEventListener('click', () => setView('diario-offer'));
+document.getElementById('do-promo-close')?.addEventListener('click', () => {
+  localStorage.setItem(DO_PROMO_KEY, String(Date.now() + 15 * 24 * 60 * 60 * 1000));
+  syncDiarioPromo();
+});
 
 function applyAccountUser(user) {
   if (!user?.id) return;
@@ -3195,9 +3210,14 @@ bootMobileAppChrome();
     }
     connectSse();
     await refresh();
-    const hash = location.hash.replace('#', '') || 'dashboard';
+    let hash = location.hash.replace('#', '') || 'dashboard';
+    // Veio do anúncio do Diário na página inicial: abre direto a oferta (ou o Diário, se já tiver).
+    if (localStorage.getItem('mw-intent') === 'diario') {
+      localStorage.removeItem('mw-intent');
+      if (!location.hash || hash === 'dashboard') hash = 'diario-offer';
+    }
     const initial = hash.split('?')[0] || 'dashboard';
-    setView(initial);
+    setView(initial === 'diario-offer' && currentUser?.diarioAccess ? 'diario' : initial);
   } catch (err) {
     if (!String(err.message).includes('Não autenticado') && els.monitors) {
       els.monitors.innerHTML = `<p class="empty">Falha ao carregar: ${escapeHtml(err.message)}</p>`;

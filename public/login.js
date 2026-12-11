@@ -400,6 +400,62 @@ els.form.addEventListener('submit', async (e) => {
   }
 });
 
+// ---------------------------------------------------------------- anúncio do Diário Oficial
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DO_TERMS = [
+  'Secretaria de Saúde',
+  'seu nome completo',
+  'matrícula 1234567',
+  'SEI-120001/000123/2026',
+  'nomeações e exonerações',
+  'licitações da Educação',
+];
+
+function startDiarioAd(offer) {
+  const date = $('#do-ad-date');
+  if (date) {
+    date.textContent = `RIO DE JANEIRO · ${new Date().toLocaleDateString('pt-BR')}`;
+  }
+  const price = $('#do-ad-price');
+  if (price && offer?.price) {
+    const brl = Number(offer.price).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const per = Number(offer.days) === 30 ? '/mês' : `/${offer.days} dias`;
+    price.innerHTML = `a partir de <strong>${brl}</strong>${per}`;
+    price.hidden = false;
+  }
+
+  const term = $('#do-ad-term');
+  if (!term || reduceMotion) return;
+  let i = 0;
+  const type = async (text) => {
+    for (let n = term.textContent.length; n >= 0; n--) {
+      term.textContent = term.textContent.slice(0, n);
+      await new Promise((r) => setTimeout(r, 22));
+    }
+    for (let n = 1; n <= text.length; n++) {
+      term.textContent = text.slice(0, n);
+      await new Promise((r) => setTimeout(r, 55));
+    }
+  };
+  setInterval(() => {
+    if (document.hidden) return;
+    i = (i + 1) % DO_TERMS.length;
+    void type(DO_TERMS[i]);
+  }, 3600);
+}
+
+$('#do-ad-cta')?.addEventListener('click', () => {
+  // Depois de entrar ou criar a conta, o app abre direto a oferta do Diário.
+  localStorage.setItem('mw-intent', 'diario');
+  setMode(registrationOpen ? 'register' : 'login');
+  if (els.lead) {
+    els.lead.textContent = registrationOpen
+      ? 'Crie sua conta e, em seguida, escolha o plano do Diário Oficial.'
+      : 'Entre na sua conta para escolher o plano do Diário Oficial.';
+  }
+  els.card?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+});
+
 (async () => {
   // Ao atualizar a página, o aviso de pagamento nunca deve aparecer sozinho.
   hidePaywall();
@@ -421,6 +477,7 @@ els.form.addEventListener('submit', async (e) => {
     }
     registrationOpen = Boolean(status.registrationOpen);
     turnstileSiteKey = status.turnstileSiteKey || null;
+    startDiarioAd(status.diarioOffer);
     if (mode) void mountTurnstile();
     const q = new URLSearchParams(location.search);
     const v = q.get('verify');

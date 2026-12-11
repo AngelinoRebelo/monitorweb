@@ -26,6 +26,7 @@ import {
   getEffectiveEmailDailyLimit,
   getEffectiveMonitorLimit,
   getTrialDefaults,
+  getBillingConfig,
   canUseEmailAlerts,
   hasAppAccess,
   TRIAL_MAX_MONITORS,
@@ -610,6 +611,23 @@ export function bootstrapAdminFromEnv() {
   console.log(`[auth] Usuário bootstrap criado: ${email}`);
 }
 
+/** Menor preço de um plano com Diário (para o anúncio da página inicial). */
+function diarioOfferSummary() {
+  try {
+    const plans = (getBillingConfig().plans || []).filter(
+      (p) => p.active !== false && (p.kind === 'diario' || p.kind === 'combo') && Number(p.price) > 0
+    );
+    if (!plans.length) return null;
+    // Preço por 30 dias, para comparar planos de durações diferentes.
+    const best = plans
+      .map((p) => ({ price: Number(p.price), days: Number(p.days) || 30 }))
+      .sort((a, b) => a.price / a.days - b.price / b.days)[0];
+    return { price: best.price, days: best.days };
+  } catch {
+    return null;
+  }
+}
+
 export const authRouter = Router();
 
 authRouter.get('/status', (req, res) => {
@@ -621,6 +639,7 @@ authRouter.get('/status', (req, res) => {
     hasUsers: users.length > 0,
     turnstileSiteKey: turnstileSiteKey(),
     emailVerification: isMailConfigured(),
+    diarioOffer: diarioOfferSummary(),
   });
 });
 
