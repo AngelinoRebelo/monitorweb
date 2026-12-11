@@ -334,13 +334,26 @@
         </section>
 
         <section id="view-admin" class="view">
-          <div class="panel admin-embed">
-            <p class="lead">
-              Gerencie contas, limites de sites, ativação e recuperação de senha.
-            </p>
+          <div class="panel admin-embed adm">
+            <header class="ba-head adm-head">
+              <div class="ba-head-text">
+                <h2 class="billing-admin-title">Usuários</h2>
+                <p class="lead">Contas, assinaturas, limites, e-mail e acessos de cada usuário.</p>
+              </div>
+              <div class="ba-kpis" id="adm-kpis" aria-live="polite"></div>
+            </header>
             <p id="mail-status" class="hint"></p>
             <p id="admin-flash" class="hint" hidden></p>
-            <div id="users-list" class="users-list"></div>
+            <div class="ba-toolbar adm-toolbar">
+              <input id="adm-search" type="search" placeholder="Buscar por e-mail" aria-label="Buscar usuário por e-mail" />
+              <div class="ba-filter" role="group" aria-label="Filtrar usuários">
+                <button type="button" class="ba-chip is-active" data-adm-filter="all">Todos</button>
+                <button type="button" class="ba-chip" data-adm-filter="ok">Liberados</button>
+                <button type="button" class="ba-chip" data-adm-filter="blocked">Bloqueados</button>
+                <button type="button" class="ba-chip" data-adm-filter="pending">Pendências</button>
+              </div>
+            </div>
+            <div id="users-list" class="adm-layout"></div>
           </div>
         </section>
 
@@ -349,7 +362,7 @@
             <header class="ba-head">
               <div class="ba-head-text">
                 <h2 class="billing-admin-title">Cobranças</h2>
-                <p class="lead">Planos, assinaturas, pagamentos e integração com o Mercado Pago.</p>
+                <p class="lead">Planos, pagamentos e integração com o Mercado Pago. Assinaturas de cada usuário ficam em Admin.</p>
               </div>
               <div class="ba-kpis" id="ba-kpis" aria-live="polite"></div>
             </header>
@@ -358,9 +371,6 @@
             <nav class="ba-tabs" role="tablist" aria-label="Seções de cobranças">
               <button type="button" class="ba-tab" role="tab" id="ba-tab-planos" data-ba-tab="planos" aria-controls="ba-panel-planos">
                 Planos e trial
-              </button>
-              <button type="button" class="ba-tab" role="tab" id="ba-tab-assinaturas" data-ba-tab="assinaturas" aria-controls="ba-panel-assinaturas">
-                Assinaturas <span class="ba-count" id="ba-count-subs"></span>
               </button>
               <button type="button" class="ba-tab" role="tab" id="ba-tab-pagamentos" data-ba-tab="pagamentos" aria-controls="ba-panel-pagamentos">
                 Pagamentos <span class="ba-count" id="ba-count-pay"></span>
@@ -405,19 +415,6 @@
                   <button type="submit" class="btn primary">Salvar trial</button>
                 </form>
               </div>
-            </div>
-
-            <div class="ba-panel" role="tabpanel" id="ba-panel-assinaturas" data-ba-panel="assinaturas" aria-labelledby="ba-tab-assinaturas" hidden>
-              <div class="ba-toolbar">
-                <input id="ba-subs-search" type="search" placeholder="Buscar por e-mail" aria-label="Buscar assinatura por e-mail" />
-                <div class="ba-filter" role="group" aria-label="Filtrar assinaturas">
-                  <button type="button" class="ba-chip is-active" data-subs-filter="all">Todas</button>
-                  <button type="button" class="ba-chip" data-subs-filter="ok">Liberadas</button>
-                  <button type="button" class="ba-chip" data-subs-filter="blocked">Bloqueadas</button>
-                </div>
-              </div>
-              <div id="billing-users-list" class="users-list"></div>
-              <p class="empty" id="ba-subs-empty" hidden>Nenhuma assinatura encontrada.</p>
             </div>
 
             <div class="ba-panel" role="tabpanel" id="ba-panel-pagamentos" data-ba-panel="pagamentos" aria-labelledby="ba-tab-pagamentos" hidden>
