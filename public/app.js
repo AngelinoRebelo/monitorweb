@@ -2175,74 +2175,99 @@ function renderPlans(plans) {
     billing.entitled && (billing.status === 'active' || billing.source === 'paid')
       ? billing.planId || currentUser?.billingPlanId || null
       : null;
+  const diarioUntil = currentUser?.diarioPaid ? currentUser?.diarioPaidUntil : null;
 
-  const rows = cachedPlans
-    .map((p) => {
-      const isActive = Boolean(activePlanId && planHasMonitor(p) && p.id === activePlanId);
-      const maxSites = Number(p.maxMonitors) || 100;
-      const features = Array.isArray(p.features) && p.features.length
-        ? p.features
-        : ['Alertas por e-mail', `Até ${maxSites} sites`];
-      const checkoutLocked = isActive;
-      const featureLine = features.map((f) => escapeHtml(f)).join(' · ');
-      const diarioUntil = currentUser?.diarioPaid ? currentUser?.diarioPaidUntil : null;
-      const hint = isActive
-        ? `Vigente${billing.expiresAt ? ` até ${formatDate(billing.expiresAt)}` : ''}`
-        : p.kind === 'diario'
-          ? diarioUntil
-            ? `Diário liberado até ${formatDate(diarioUntil)} · pagar soma dias`
-            : 'Acesso ao Diário Oficial'
-          : p.kind === 'combo'
-            ? 'Monitoramento e Diário no mesmo plano'
-            : `Trial até ${cachedTrialMaxMonitors} sites`;
-      const kindTag =
-        p.kind && p.kind !== 'monitor'
-          ? `<span class="plan-kind-tag${p.kind === 'combo' ? ' is-combo' : ''}">${escapeHtml(PLAN_KIND_LABEL[p.kind] || p.kind)}</span>`
-          : '';
-      return `
-    <tr class="plan-row${isActive ? ' is-active' : ''}" data-plan-id="${escapeHtml(p.id)}">
-      <td class="plan-cell plan-cell-name">
-        <div class="plan-name-wrap">
-          <strong>${escapeHtml(p.label)}</strong>${kindTag}
-          ${isActive ? `<span class="plan-seal" title="Assinatura vigente">Ativo</span>` : ''}
+  const periodLabel = (days) => (days === 30 ? 'mês' : days === 1 ? 'dia' : `${days} dias`);
+  const durationLabel = (days) => (days === 30 ? '30 dias' : days === 1 ? '1 dia' : `${days} dias`);
+  const byDaysDesc = (a, b) => (Number(b.days) || 0) - (Number(a.days) || 0);
+
+  const monitorPlans = cachedPlans.filter((p) => !p.kind || p.kind === 'monitor').sort(byDaysDesc);
+  const diarioPlans = cachedPlans.filter((p) => p.kind === 'diario').sort(byDaysDesc);
+  const comboPlans = cachedPlans.filter((p) => p.kind === 'combo').sort(byDaysDesc);
+
+  const perDay = (p) => (Number(p.days) ? Number(p.price) / Number(p.days) : Infinity);
+  // "Melhor custo": o de menor preço por dia, quando há mais de um plano no grupo.
+  const bestValueId = (list) =>
+    list.length > 1 ? [...list].sort((a, b) => perDay(a) - perDay(b))[0].id : null;
+  const bestMonitorId = bestValueId(monitorPlans);
+
+  // Quanto o combo economiza em relação a assinar os dois separados pelo mesmo período.
+  const comboSaving = (combo) => {
+    const days = Number(combo.days);
+    const m = monitorPlans.find((p) => Number(p.days) === days);
+    const d = diarioPlans.find((p) => Number(p.days) === days);
+    if (!m || !d) return 0;
+    const diff = Number(m.price) + Number(d.price) - Number(combo.price);
+    return diff > 0 ? diff : 0;
+  };
+
+  const defaultFeatures = (p) => {
+    const maxSites = Number(p.maxMonitors) || 100;
+    return ['Alertas por e-mail', `Até ${maxSites} sites monitorados`];
+  };
+
+  const card = (p, opts = {}) => {
+    const days = Number(p.days) || 0;
+    const isActive = Boolean(activePlanId && planHasMonitor(p) && p.id === activePlanId);
+    const features = Array.isArray(p.features) && p.features.length ? p.features : defaultFeatures(p);
+    const daily = days > 1 ? `≈ ${brl(Number(p.price) / days)} por dia` : 'Ideal para testar';
+    let note = '';
+    if (isActive) note = `Vigente${billing.expiresAt ? ` até ${formatDate(billing.expiresAt)}` : ''}`;
+    else if (p.kind === 'diario' && diarioUntil) note = `Liberado até ${formatDate(diarioUntil)} · pagar soma dias`;
+    const ribbon = isActive
+      ? '<span class="pc-ribbon is-active">Seu plano</span>'
+      : opts.ribbon
+        ? `<span class="pc-ribbon">${escapeHtml(opts.ribbon)}</span>`
+        : '';
+    const cta = isActive ? 'Plano atual' : opts.cta || 'Assinar';
+    return `
+      <article class="pc${isActive ? ' is-active' : ''}${opts.featured ? ' is-featured' : ''}" data-plan-id="${escapeHtml(p.id)}">
+        ${ribbon}
+        <header class="pc-head">
+          <p class="pc-period">${escapeHtml(durationLabel(days))}</p>
+          <h4 class="pc-name">${escapeHtml(p.label)}</h4>
+        </header>
+        <p class="pc-price"><span class="pc-cur">R$</span>${escapeHtml(
+          Number(p.price).toLocaleString('pt-BR', { minimumFractionDigits: Number(p.price) % 1 ? 2 : 0 })
+        )}<span class="pc-per">/${escapeHtml(periodLabel(days))}</span></p>
+        <p class="pc-daily">${escapeHtml(daily)}</p>
+        ${opts.saving ? `<p class="pc-saving">Economize ${escapeHtml(brl(opts.saving))} em relação aos dois separados</p>` : ''}
+        <ul class="pc-features">${features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
+        ${note ? `<p class="pc-note">${escapeHtml(note)}</p>` : ''}
+        <button type="button" class="btn ${isActive ? 'ghost' : 'primary'} pc-cta" data-action="checkout" data-plan-id="${escapeHtml(p.id)}"${
+          isActive ? ' disabled aria-disabled="true"' : ''
+        }>${escapeHtml(cta)}</button>
+      </article>`;
+  };
+
+  const group = (id, icon, title, subtitle, list, opts = {}) =>
+    list.length
+      ? `
+    <section class="pg pg-${id}" aria-labelledby="pg-${id}">
+      <header class="pg-head">
+        <span class="pg-ico pg-ico-${icon}" aria-hidden="true"></span>
+        <div>
+          <h3 class="pg-title" id="pg-${id}">${escapeHtml(title)}</h3>
+          <p class="pg-sub">${escapeHtml(subtitle)}</p>
         </div>
-        <p class="plan-mini-hint">${hint}</p>
-      </td>
-      <td class="plan-cell plan-cell-price">
-        <span class="plan-price">R$ ${Number(p.price).toFixed(0)} <span>/ ${Number(p.days)}d</span></span>
-      </td>
-      <td class="plan-cell plan-cell-features">
-        <span class="plan-features-line">${featureLine}</span>
-      </td>
-      <td class="plan-cell plan-cell-action">
-        <div class="plan-actions-table">
-          <button type="button" class="btn primary btn-compact" data-action="checkout" data-plan-id="${escapeHtml(p.id)}"${
-            checkoutLocked ? ' disabled aria-disabled="true"' : ''
-          }>
-            ${checkoutLocked ? 'Ativo' : 'Pagar'}
-          </button>
-        </div>
-      </td>
-    </tr>`;
-    })
-    .join('');
+      </header>
+      <div class="pg-cards">${list.map((p) => card(p, opts.cardOpts ? opts.cardOpts(p) : {})).join('')}</div>
+    </section>`
+      : '';
 
   els.plansGrid.innerHTML = `
-    <div class="plans-table-wrap">
-      <table class="plans-table">
-        <thead>
-          <tr>
-            <th scope="col">Plano</th>
-            <th scope="col">Preço</th>
-            <th scope="col">Inclui</th>
-            <th scope="col">Ação</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows}
-        </tbody>
-      </table>
-    </div>`;
+    ${group('combo', 'combo', 'Plano completo', 'Monitoramento de sites e Diário Oficial juntos, pelo menor preço.', comboPlans, {
+      cardOpts: (p) => ({ featured: true, ribbon: 'Mais completo', saving: comboSaving(p), cta: 'Assinar o combo' }),
+    })}
+    <div class="pg-pair">
+      ${group('monitor', 'monitor', 'Monitoramento de sites', `Alertas por e-mail quando uma página muda. Sem plano, o teste vai até ${cachedTrialMaxMonitors} sites.`, monitorPlans, {
+        cardOpts: (p) => (p.id === bestMonitorId ? { ribbon: 'Melhor custo' } : {}),
+      })}
+      ${group('diario', 'diario', 'Diário Oficial do RJ', 'Leitura diária do DOERJ, busca por palavras-chave e resumo por IA.', diarioPlans, {
+        cardOpts: () => ({ cta: 'Assinar o Diário' }),
+      })}
+    </div>
+    <p class="pg-foot">Pagamento por Pix ou cartão via Mercado Pago · liberação automática após a confirmação · pagar de novo soma dias ao prazo.</p>`;
 }
 
 let pixPollTimer = null;

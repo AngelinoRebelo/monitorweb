@@ -661,60 +661,6 @@ dialog[open] {
   transform: scale(0.96);
 }
 
-/* ---------------------------------------------------------------- Planos */
-
-.plans-table tr.plan-row,
-.plan-card.plan-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'name price'
-    'features features'
-    'action action';
-  gap: 6px 12px;
-  padding: 14px;
-}
-
-.plans-table .plan-cell-price {
-  align-self: start;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.plans-table .plan-cell-action {
-  min-width: 0;
-  margin-top: 4px;
-}
-
-.plans-table .plan-cell-action .btn,
-.plan-actions-table .btn {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 16px;
-  font-size: 1rem;
-  border-radius: 14px;
-}
-
-.plan-actions-table {
-  min-height: 0;
-}
-
-.plans-table .plan-features-line {
-  font-size: 0.82rem;
-  line-height: 1.4;
-}
-
-.plans-table .plan-cell-action,
-.plan-card .plan-cell-action {
-  justify-self: stretch;
-  width: 100%;
-  text-align: center;
-}
-
-.plans-table .plan-cell-name {
-  min-height: 0;
-  align-self: start;
-}
-
 /* ---------------------------------------------------------------- Admin e Cobranças */
 
 /* Nada pode empurrar a página para os lados (o celular "dançaria" na horizontal). */
