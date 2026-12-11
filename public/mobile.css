@@ -1,0 +1,883 @@
+/*
+ * MonitorWeb — layout de celular e app (Capacitor iOS/Android).
+ * Carregado com media="(max-width: 900px)": nada aqui afeta o desktop.
+ * Convenções de app: barra superior com o título da tela, barra de abas inferior,
+ * gaveta de conta, alvos de toque ≥ 44px, áreas seguras (notch / barra de gestos)
+ * e campos com 16px (o iOS não dá zoom ao focar).
+ */
+
+:root {
+  --m-top: 56px;
+  --m-tab: 62px;
+  --m-safe-t: env(safe-area-inset-top, 0px);
+  --m-safe-b: env(safe-area-inset-bottom, 0px);
+  --m-safe-l: env(safe-area-inset-left, 0px);
+  --m-safe-r: env(safe-area-inset-right, 0px);
+  --m-pad: 14px;
+  --m-bar-bg: rgba(9, 23, 18, 0.92);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body.app-body {
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.m-only {
+  display: revert;
+}
+
+/* ---------------------------------------------------------------- estrutura */
+
+.app-shell {
+  display: block;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.sidebar {
+  display: contents;
+}
+
+.app-main {
+  overflow: visible;
+  min-height: 0;
+  padding-bottom: calc(var(--m-tab) + var(--m-safe-b) + 16px);
+}
+
+/* O título vai para a barra superior; o cabeçalho antigo da tela some. */
+.app-main > .top-compact {
+  display: none;
+}
+
+.view {
+  padding: 14px max(var(--m-pad), var(--m-safe-r)) 8px max(var(--m-pad), var(--m-safe-l));
+}
+
+/* ---------------------------------------------------------------- barra superior */
+
+.sidebar-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: calc(var(--m-top) + var(--m-safe-t));
+  padding: var(--m-safe-t) max(var(--m-pad), var(--m-safe-r)) 0 max(var(--m-pad), var(--m-safe-l));
+  border-bottom: 1px solid rgba(232, 243, 236, 0.08);
+  /* Sem backdrop-filter aqui: ele prenderia a gaveta (fixed) dentro da barra. */
+  background: #0a1a15;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.sidebar-brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 10px;
+  padding: 0;
+}
+
+.sidebar-brand .mark-img img {
+  width: 30px;
+  height: 30px;
+}
+
+.sidebar-brand .brand-copy {
+  display: none;
+}
+
+.m-view-title {
+  display: block;
+  margin: 0;
+  min-width: 0;
+  font-family: var(--display);
+  font-size: 1.22rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.m-menu-btn:active {
+  background: rgba(232, 243, 236, 0.08);
+}
+
+.m-menu-ico,
+.m-menu-ico::before,
+.m-menu-ico::after {
+  display: block;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.m-menu-ico {
+  position: relative;
+}
+
+.m-menu-ico::before,
+.m-menu-ico::after {
+  content: '';
+  position: absolute;
+  left: 0;
+}
+
+.m-menu-ico::before {
+  top: -6px;
+}
+
+.m-menu-ico::after {
+  top: 6px;
+}
+
+body.m-sheet-open .m-menu-ico {
+  background: transparent;
+}
+
+body.m-sheet-open .m-menu-ico::before {
+  transform: translateY(6px) rotate(45deg);
+}
+
+body.m-sheet-open .m-menu-ico::after {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* ---------------------------------------------------------------- barra de abas */
+
+.side-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: calc(var(--m-tab) + var(--m-safe-b));
+  padding: 4px max(6px, var(--m-safe-r)) var(--m-safe-b) max(6px, var(--m-safe-l));
+  border-top: 1px solid rgba(232, 243, 236, 0.08);
+  background: var(--m-bar-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: none;
+}
+
+/* Admin e Cobranças ficam na gaveta; na barra ficam as telas do dia a dia. */
+.side-nav .side-link[data-view='admin'],
+.side-nav .side-link[data-view='billing-admin'] {
+  display: none;
+}
+
+.side-nav .side-link,
+.side-nav .side-offer {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 2px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: center;
+}
+
+.side-nav .side-link.hidden,
+.side-nav .side-offer.hidden {
+  display: none;
+}
+
+.side-nav .side-link:hover {
+  background: transparent;
+}
+
+.side-nav .side-link.is-active,
+.side-nav .side-offer.is-active {
+  color: var(--accent);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Pílula atrás do ícone da aba ativa (padrão Material / iOS 18). */
+.side-nav .side-link::before,
+.side-nav .side-offer::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 54px;
+  height: 30px;
+  border-radius: 15px;
+  background: rgba(212, 162, 76, 0.16);
+  transform: translateX(-50%) scaleX(0.4);
+  opacity: 0;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.side-nav .side-link.is-active::before,
+.side-nav .side-offer.is-active::before {
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
+}
+
+.side-nav .nav-label,
+.side-offer-short {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+/* ---------------------------------------------------------------- ícones */
+
+.side-link .nav-ico,
+.side-offer .nav-ico {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  border-radius: 0;
+  clip-path: none;
+  background: currentColor;
+  opacity: 1;
+  box-shadow: none;
+  transform: none;
+  -webkit-mask: var(--ico) center / 24px 24px no-repeat;
+  mask: var(--ico) center / 24px 24px no-repeat;
+}
+
+/* Desliga os recortes de forma do desktop (triângulo, losango…) por cima dos ícones. */
+.side-nav .side-link[data-view] .nav-ico,
+.m-admin-links .side-link[data-view] .nav-ico,
+.side-nav .side-offer .nav-ico {
+  clip-path: none;
+  border-radius: 0;
+}
+
+.side-link.is-active .nav-ico,
+.side-offer.is-active .nav-ico {
+  background: currentColor;
+  box-shadow: none;
+  transform: none;
+}
+
+.side-link[data-view='dashboard'] {
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='3.5' width='7' height='8' rx='1.6'/%3E%3Crect x='13.5' y='3.5' width='7' height='5' rx='1.6'/%3E%3Crect x='13.5' y='11.5' width='7' height='9' rx='1.6'/%3E%3Crect x='3.5' y='14.5' width='7' height='6' rx='1.6'/%3E%3C/svg%3E");
+}
+
+.side-link[data-view='monitors'] {
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Cpath d='M12 12l5-5'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E");
+}
+
+.side-link[data-view='diario'],
+.side-offer {
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4.5h11a2 2 0 0 1 2 2V19a1.5 1.5 0 0 0 3 0V9h-3'/%3E%3Cpath d='M5 4.5V18a2 2 0 0 0 2 2h12.5'/%3E%3Cpath d='M8.5 8.5h6M8.5 12h6M8.5 15.5h4'/%3E%3C/svg%3E");
+}
+
+.side-link[data-view='billing'] {
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='5.5' width='19' height='13' rx='2.5'/%3E%3Cpath d='M2.5 10h19M6.5 14.5h3.5'/%3E%3C/svg%3E");
+}
+
+.side-link[data-view='admin'] {
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8.5' r='3.5'/%3E%3Cpath d='M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5'/%3E%3Cpath d='M16 5.5a3.2 3.2 0 0 1 0 6M18 14.8c1.6.6 2.6 2.2 3 4.7'/%3E%3C/svg%3E");
+}
+
+.side-link[data-view='billing-admin'] {
+  --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z'/%3E%3Cpath d='M9 8h6M9 11.5h6M9 15h3.5'/%3E%3C/svg%3E");
+}
+
+/* Oferta do Diário (quem ainda não tem): vira uma aba com destaque dourado. */
+.side-nav .side-offer {
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.side-nav .side-offer .side-offer-text {
+  display: none;
+}
+
+.side-nav .side-offer .side-offer-short {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- gaveta de conta */
+
+.m-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+body.m-sheet-open .m-backdrop {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.m-sheet-open {
+  overflow: hidden;
+}
+
+/* A gaveta mora dentro da barra superior: sobe a barra acima do fundo escuro e das abas. */
+body.m-sheet-open .sidebar-top {
+  z-index: 70;
+}
+
+.account-actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: grid;
+  gap: 10px;
+  width: auto;
+  max-height: 85dvh;
+  margin: 0;
+  padding: 8px max(18px, var(--m-safe-r)) calc(18px + var(--m-safe-b)) max(18px, var(--m-safe-l));
+  overflow-y: auto;
+  border: 1px solid rgba(232, 243, 236, 0.1);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: #0d1f19;
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.45);
+  transform: translateY(105%);
+  visibility: hidden;
+  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.26s;
+}
+
+body.m-sheet-open .account-actions {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+
+.m-sheet-handle {
+  display: block;
+  justify-self: center;
+  width: 38px;
+  height: 4px;
+  margin-bottom: 6px;
+  border-radius: 2px;
+  background: rgba(232, 243, 236, 0.22);
+}
+
+.account-actions .user-email {
+  display: block;
+  padding: 2px 2px 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-actions .user-email[hidden] {
+  display: none;
+}
+
+.m-admin-links {
+  display: none;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(232, 243, 236, 0.08);
+}
+
+body.is-admin .m-admin-links {
+  display: grid;
+}
+
+.m-admin-links .side-link {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 50px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgba(232, 243, 236, 0.04);
+  color: var(--ink);
+  font-size: 1rem;
+  text-align: left;
+}
+
+.m-admin-links .side-link.is-active {
+  background: rgba(212, 162, 76, 0.16);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.account-btns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.account-btns .side-btn,
+.account-btns .btn-compact {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: rgba(232, 243, 236, 0.04);
+  font-size: 1rem;
+  text-align: left;
+}
+
+.account-btns .side-btn.hidden {
+  display: none;
+}
+
+.account-btns #btn-logout {
+  justify-content: center;
+  margin-top: 4px;
+  color: #f19a8b;
+  border-color: rgba(241, 154, 139, 0.35);
+}
+
+/* App nativo: o download do APK não faz sentido dentro do próprio app. */
+body.is-native-app .web-only-download,
+body.is-native-app #btn-install {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------- base de conteúdo */
+
+/* 16px evita o zoom automático do iOS ao tocar num campo. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+select,
+textarea {
+  font-size: 16px !important;
+}
+
+input[type='text'],
+input[type='url'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+input[type='search'],
+input[type='date'],
+input[type='time'],
+select {
+  min-height: 46px;
+}
+
+.btn {
+  min-height: 44px;
+  font-size: 0.92rem;
+}
+
+.btn.small,
+.btn.btn-compact {
+  min-height: 38px;
+}
+
+.panel,
+.card {
+  border-radius: 18px;
+}
+
+.panel {
+  padding: 16px;
+}
+
+img,
+video,
+iframe {
+  max-width: 100%;
+}
+
+/* Tabelas largas rolam de lado em vez de estourar a tela. */
+.table-scroll,
+.ba-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------------------------------------------------------------- diálogos como folhas inferiores */
+
+dialog[open] {
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(100dvh - var(--m-safe-t) - 24px);
+  margin: auto 0 0;
+  padding-bottom: var(--m-safe-b);
+  border-radius: 22px 22px 0 0;
+  overflow-y: auto;
+  animation: m-sheet-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes m-sheet-in {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  .account-actions,
+  .m-backdrop {
+    animation: none;
+    transition: none;
+  }
+}
+
+.account-btns .btn.side-btn,
+.account-btns .btn.btn-compact {
+  min-height: 50px;
+}
+
+/* ---------------------------------------------------------------- Monitores */
+
+/* Lista primeiro (uso diário); o formulário de novo monitor vem depois, via botão +. */
+#view-monitors .layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0;
+}
+
+#view-monitors .list-panel {
+  order: -1;
+}
+
+#view-monitors .form-panel {
+  scroll-margin-top: calc(var(--m-top) + var(--m-safe-t) + 10px);
+}
+
+#view-monitors .list-panel,
+#view-monitors .form-panel {
+  padding: 14px;
+}
+
+#view-monitors .section-head {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#view-monitors .monitor-filter {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#view-monitors .monitor-filter .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+#view-monitors .cards {
+  gap: 10px;
+}
+
+#view-monitors .accordion-panel .actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#view-monitors .accordion-panel .actions .btn {
+  width: 100%;
+  min-height: 42px;
+}
+
+.m-fab {
+  display: none;
+}
+
+#view-monitors.is-active .m-fab {
+  position: fixed;
+  right: max(18px, var(--m-safe-r));
+  bottom: calc(var(--m-tab) + var(--m-safe-b) + 16px);
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #e0b25a, #b8863a);
+  color: #1a1408;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  cursor: pointer;
+}
+
+#view-monitors.is-active .m-fab:active {
+  transform: scale(0.96);
+}
+
+/* ---------------------------------------------------------------- Planos */
+
+.plans-table tr.plan-row,
+.plan-card.plan-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name price'
+    'features features'
+    'action action';
+  gap: 6px 12px;
+  padding: 14px;
+}
+
+.plans-table .plan-cell-price {
+  align-self: start;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.plans-table .plan-cell-action {
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.plans-table .plan-cell-action .btn,
+.plan-actions-table .btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  font-size: 1rem;
+  border-radius: 14px;
+}
+
+.plan-actions-table {
+  min-height: 0;
+}
+
+.plans-table .plan-features-line {
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.plans-table .plan-cell-action,
+.plan-card .plan-cell-action {
+  justify-self: stretch;
+  width: 100%;
+  text-align: center;
+}
+
+.plans-table .plan-cell-name {
+  min-height: 0;
+  align-self: start;
+}
+
+/* ---------------------------------------------------------------- Admin e Cobranças */
+
+/* Nada pode empurrar a página para os lados (o celular "dançaria" na horizontal). */
+.app-main {
+  overflow-x: clip;
+}
+
+.adm-layout,
+.adm-body,
+.ba-layout,
+.ba-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.adm-tabs,
+.ba-tabs,
+#view-admin .ba-chips,
+#view-admin [data-adm-filter] {
+  scrollbar-width: none;
+}
+
+.adm-tabs,
+.ba-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.adm-tabs::-webkit-scrollbar,
+.ba-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.adm-tab,
+.ba-tab {
+  flex: 0 0 auto;
+  min-height: 40px;
+}
+
+#view-admin .ba-kpis,
+#view-admin .adm-kpis,
+#view-billing-admin .ba-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#view-admin .panel,
+#view-admin #users-list,
+#view-billing-admin .panel {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+#view-admin .panel {
+  padding: 14px;
+}
+
+#view-admin .adm-detail {
+  padding: 14px;
+}
+
+.ba-filter {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ba-filter::-webkit-scrollbar {
+  display: none;
+}
+
+.ba-filter .ba-chip {
+  flex: 0 0 auto;
+  min-height: 36px;
+}
+
+/* Fechar das folhas: alvo de toque de 44px. */
+.pix-close,
+dialog .dialog-close,
+dialog [data-close] {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.35rem;
+}
+
+/* ---------------------------------------------------------------- Login (celular/app) */
+/* Marca e chamada no topo, o formulário logo em seguida; a vitrine de recursos vai depois. */
+
+body.auth-page .auth-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100dvh;
+  padding: calc(18px + var(--m-safe-t)) max(18px, var(--m-safe-r)) calc(24px + var(--m-safe-b))
+    max(18px, var(--m-safe-l));
+}
+
+body.auth-page .auth-showcase {
+  display: contents;
+}
+
+body.auth-page .showcase-brand {
+  order: 1;
+}
+
+body.auth-page .showcase-title {
+  order: 2;
+  margin: 0;
+  font-size: clamp(1.7rem, 8vw, 2.2rem);
+  line-height: 1.1;
+}
+
+body.auth-page .showcase-lead {
+  order: 3;
+  margin: -6px 0 0;
+  font-size: 0.98rem;
+}
+
+body.auth-page .auth-card {
+  order: 4;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 18px;
+}
+
+body.auth-page .radar-stage {
+  order: 5;
+  width: min(220px, 60vw);
+  margin: 6px auto 0;
+}
+
+body.auth-page .feature-rail {
+  order: 6;
+}
+
+body.auth-page .feature-panel {
+  order: 7;
+}
+
+body.auth-page .android-download {
+  order: 8;
+}
+
+body.auth-page .auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+body.auth-page .auth-tab {
+  min-height: 44px;
+}
+
+body.auth-page .auth-card .btn.primary {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+/* Dentro do app não se oferece o download do APK. */
+body.is-native-app .android-download {
+  display: none;
+}

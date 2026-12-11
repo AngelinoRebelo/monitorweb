@@ -17,6 +17,7 @@ import {
 } from './auth.js';
 import { billingRouter, billingWebhookRouter } from './billing.js';
 import { diarioRouter, startDiario } from './diario.js';
+import { setupLiveReload, liveHtml, sendHtml } from './devreload.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
@@ -42,6 +43,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 app.use(attachUser);
+setupLiveReload(app, publicDir);
 
 // Mercado Pago webhooks must be public (no session)
 app.use('/api/billing', billingWebhookRouter);
@@ -70,6 +72,8 @@ app.use((req, res, next) => {
   return next();
 });
 
+app.use(liveHtml(publicDir));
+
 app.use(
   express.static(publicDir, {
     setHeaders(res, filePath) {
@@ -84,7 +88,7 @@ app.use(
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
   if (!req.user) return res.redirect('/login.html');
-  res.sendFile(path.join(publicDir, 'index.html'));
+  sendHtml(res, path.join(publicDir, 'index.html'));
 });
 
 bootstrapAdminFromEnv();

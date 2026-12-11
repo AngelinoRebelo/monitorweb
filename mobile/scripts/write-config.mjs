@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Gera capacitor.config.json para produção (Play/teste com Railway)
- * ou local (emulador → host machine).
+ * Gera capacitor.config.json para produção (Play Store / App Store, servidor no Fly)
+ * ou local (emulador/celular → servidor de desenvolvimento nesta máquina).
  *
  * Uso:
  *   node scripts/write-config.mjs prod
@@ -29,6 +29,12 @@ const config = {
   webDir: 'www',
   android: {
     allowMixedContent: isLocal,
+  },
+  ios: {
+    // O layout web já trata as áreas seguras (notch / barra de gestos) com env(safe-area-inset-*).
+    contentInset: 'never',
+    scheme: 'MonitorWeb',
+    backgroundColor: '#0b1c16',
   },
   server: {
     url,

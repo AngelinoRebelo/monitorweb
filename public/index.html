@@ -20,6 +20,8 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <!-- Layout de celular/app: só vale até 900px, o desktop não é afetado -->
+    <link rel="stylesheet" href="/mobile.css" media="(max-width: 900px)" />
   </head>
   <body class="app-body">
     <div class="bg" aria-hidden="true"></div>
@@ -35,10 +37,25 @@
               <p class="brand-name">MonitorWeb</p>
               <p class="brand-sub">vigilância · alertas</p>
             </div>
+            <p class="m-only m-view-title" id="m-view-title" aria-hidden="true">Painel</p>
           </div>
+          <button type="button" class="m-only m-menu-btn" id="btn-m-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="account-actions">
+            <span class="m-menu-ico" aria-hidden="true"></span>
+          </button>
 
-          <div class="account-actions" aria-label="Conta">
+          <div class="account-actions" id="account-actions" aria-label="Conta">
+            <span class="m-only m-sheet-handle" aria-hidden="true"></span>
             <span id="user-email" class="user-email" hidden></span>
+            <nav class="m-only m-admin-links" aria-label="Administração">
+              <button type="button" class="side-link m-sheet-link" data-view="admin">
+                <span class="nav-ico" aria-hidden="true"></span>
+                <span class="nav-label">Admin</span>
+              </button>
+              <button type="button" class="side-link m-sheet-link" data-view="billing-admin">
+                <span class="nav-ico" aria-hidden="true"></span>
+                <span class="nav-label">Cobranças</span>
+              </button>
+            </nav>
             <div class="account-btns">
               <button type="button" id="btn-notify" class="btn ghost side-btn btn-compact">
                 Alertas
@@ -94,6 +111,7 @@
           </button>
         </nav>
       </aside>
+      <div class="m-only m-backdrop" id="m-backdrop" aria-hidden="true"></div>
 
       <div class="app-main">
         <header class="top top-compact">
@@ -111,6 +129,9 @@
         </section>
 
         <section id="view-monitors" class="view">
+          <button type="button" class="m-only m-fab" id="m-fab-new-monitor" aria-label="Novo monitor">
+            <span aria-hidden="true">+</span>
+          </button>
           <div class="layout">
             <section class="panel form-panel form-panel-compact">
               <h2>Novo monitor</h2>

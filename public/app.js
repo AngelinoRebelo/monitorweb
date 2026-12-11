@@ -276,6 +276,10 @@ function setView(view) {
     section.classList.toggle('is-active', active);
   });
   if (els.viewTitle) els.viewTitle.textContent = VIEW_TITLES[view] || view;
+  const mTitle = document.getElementById('m-view-title');
+  if (mTitle) mTitle.textContent = VIEW_TITLES[view] || view;
+  setMobileMenu(false);
+  window.scrollTo(0, 0);
   if (view === 'admin') refreshAdmin().catch((err) => adminFlash(err.message, true));
   if (view === 'billing' || view === 'diario-offer') refreshBilling().catch(console.error);
   if (view === 'billing-admin') {
@@ -285,6 +289,30 @@ function setView(view) {
   if (view === 'diario') showDiario();
   else hideDiario();
 }
+
+// Botão flutuante do celular: leva ao formulário de novo monitor.
+document.getElementById('m-fab-new-monitor')?.addEventListener('click', () => {
+  const form = document.querySelector('#view-monitors .form-panel');
+  form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('url')?.focus({ preventScroll: true }), 350);
+});
+
+// ---------------------------------------------------------------- menu do celular
+// No celular a conta (Alertas, App, Sair) e as telas de admin ficam numa gaveta inferior.
+function setMobileMenu(open) {
+  document.body.classList.toggle('m-sheet-open', open);
+  document.getElementById('btn-m-menu')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+document.getElementById('btn-m-menu')?.addEventListener('click', () =>
+  setMobileMenu(!document.body.classList.contains('m-sheet-open'))
+);
+document.getElementById('m-backdrop')?.addEventListener('click', () => setMobileMenu(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') setMobileMenu(false);
+});
+document.getElementById('account-actions')?.addEventListener('click', (e) => {
+  if (e.target.closest('a, button')) setTimeout(() => setMobileMenu(false), 120);
+});
 
 function emailNotifyLabel(status) {
   return (
@@ -3139,6 +3167,7 @@ bootMobileAppChrome();
       els.userEmail.textContent = me.user.email;
       els.userEmail.hidden = false;
     }
+    document.body.classList.toggle('is-admin', me.user?.role === 'admin');
     if (els.navAdmin && me.user?.role === 'admin') {
       els.navAdmin.classList.remove('hidden');
     }
