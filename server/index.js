@@ -51,7 +51,8 @@ app.use('/api/billlng', billingWebhookRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/admin', requireAuth, adminRouter);
 app.use('/api/billing', requireAuth, billingRouter);
-app.use('/api/diario', requireAuth, requireAppAccess, diarioRouter);
+// O Diário tem plano próprio: o acesso é decidido por canUseDiario (admin, pago ou liberado).
+app.use('/api/diario', requireAuth, diarioRouter);
 app.use('/api', requireAuth, requireAppAccess, routes);
 
 app.use((req, res, next) => {

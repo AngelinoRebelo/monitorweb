@@ -8,6 +8,24 @@ import { appBaseUrl } from './mail.js';
 const CONFIG_FILE = path.join(DATA_DIR, 'billing-config.json');
 const PAYMENTS_FILE = path.join(DATA_DIR, 'billing-payments.json');
 
+export const PLAN_KINDS = ['monitor', 'diario'];
+
+const DEFAULT_DIARIO_PLANS = [
+  {
+    id: 'diario-month',
+    kind: 'diario',
+    label: 'Diário Oficial · 1 mês',
+    days: 30,
+    price: 30,
+    active: true,
+    features: [
+      'Leitura diária do DOERJ pelos órgãos que você escolher',
+      'Busca por palavras-chave',
+      'Resumo com IA e PDF por e-mail',
+    ],
+  },
+];
+
 const DEFAULT_PLANS = [
   {
     id: 'month',
@@ -59,12 +77,14 @@ function normalizePlan(p = {}) {
         .filter(Boolean)
         .slice(0, 8)
     : [];
-  const defaults = [
-    'Alertas por e-mail',
-    `Até ${maxMonitors} sites para monitoramento`,
-  ];
+  const kind = PLAN_KINDS.includes(p.kind) ? p.kind : 'monitor';
+  const defaults =
+    kind === 'diario'
+      ? ['Leitura diária do Diário Oficial', 'Busca por palavras-chave', 'Resumo com IA por e-mail']
+      : ['Alertas por e-mail', `Até ${maxMonitors} sites para monitoramento`];
   return {
     id: String(p.id || randomUUID()).slice(0, 40),
+    kind,
     label: String(p.label || 'Plano').slice(0, 80),
     days: Math.max(1, Number(p.days) || 1),
     price: Math.max(0, Number(p.price) || 0),
@@ -122,9 +142,13 @@ export function getBillingConfig() {
     enabled: Boolean(cfg.mercadoPago?.enabled),
   };
   if (!cfg.mercadoPago?.enabled && mp.accessToken) mp.enabled = true;
-  const plans = (Array.isArray(cfg.plans) && cfg.plans.length ? cfg.plans : DEFAULT_PLANS).map(
+  let plans = (Array.isArray(cfg.plans) && cfg.plans.length ? cfg.plans : DEFAULT_PLANS).map(
     normalizePlan
   );
+  // Oferta do Diário: semeia um plano padrão uma única vez (o admin pode editar ou remover).
+  if (!cfg.diarioPlansSeeded && !plans.some((p) => p.kind === 'diario')) {
+    plans = [...plans, ...DEFAULT_DIARIO_PLANS.map(normalizePlan)];
+  }
   return {
     trialDays: Number(cfg.trialDays) > 0 ? Number(cfg.trialDays) : 30,
     trialMaxMonitors: Math.max(
@@ -137,6 +161,7 @@ export function getBillingConfig() {
     ),
     plans,
     mercadoPago: mp,
+    diarioPlansSeeded: Boolean(cfg.diarioPlansSeeded),
   };
 }
 
@@ -156,6 +181,7 @@ export function saveBillingConfig(patch = {}) {
     plans: Array.isArray(patch.plans)
       ? patch.plans.map((p) => normalizePlan(p))
       : current.plans,
+    diarioPlansSeeded: true,
     mercadoPago: {
       accessToken:
         patch.mercadoPago?.accessToken != null
@@ -301,6 +327,8 @@ export function hasAppAccess(user) {
 export function canUseEmailAlerts(user) {
   if (!user) return false;
   if (user.role === 'admin') return true;
+  // Bloqueio explícito do admin vale até para planos pagos.
+  if (user.emailNotifyBlocked === true) return false;
   if (!getBillingState(user).entitled) return false;
   if (hasPaidEmailPlan(user)) return true;
   return user.emailNotifyAllowed === true;
@@ -454,6 +482,7 @@ async function mpFetch(pathname, { method = 'GET', body, accessToken, headers = 
 
 /** Create in-page Pix checkout (QR) instead of redirecting to Checkout Pro. */
 function assertPlanCheckoutAllowed(user, plan) {
+  if (plan.kind === 'diario') return; // Diário pode ser renovado a qualquer momento (soma ao prazo).
   const state = getBillingState(user);
   if (
     state.entitled &&
@@ -495,7 +524,7 @@ export async function createCheckoutForUser({ user, planId, req }) {
     headers: { 'X-Idempotency-Key': paymentId },
     body: {
       transaction_amount: amount,
-      description: `MonitorWeb — e-mail ${plan.label}`,
+      description: plan.kind === 'diario' ? `MonitorWeb — ${plan.label}` : `MonitorWeb — e-mail ${plan.label}`,
       payment_method_id: 'pix',
       payer: {
         email: user.email,
@@ -516,6 +545,7 @@ export async function createCheckoutForUser({ user, planId, req }) {
     id: paymentId,
     userId: user.id,
     planId: plan.id,
+    kind: plan.kind || 'monitor',
     amount,
     days: Number(plan.days),
     maxMonitors: Number(plan.maxMonitors) || PAID_DEFAULT_MAX_MONITORS,
@@ -613,6 +643,7 @@ export async function createCardPaymentForUser({ user, planId, cardFormData, req
     id: paymentId,
     userId: user.id,
     planId: plan.id,
+    kind: plan.kind || 'monitor',
     amount,
     days: Number(plan.days),
     maxMonitors: Number(plan.maxMonitors) || PAID_DEFAULT_MAX_MONITORS,
@@ -731,6 +762,8 @@ export async function activatePayment({ paymentRecord, mpPayment, updateUser, fi
 
   const cfg = getBillingConfig();
   const plan = (cfg.plans || []).find((p) => p.id === paymentRecord.planId);
+  const isDiario = plan?.kind === 'diario' || paymentRecord.kind === 'diario';
+  if (isDiario) return activateDiarioPayment({ paymentRecord, mpPayment, updateUser, current, plan, days });
   const planMax = plan?.maxMonitors || paymentRecord.maxMonitors || PAID_DEFAULT_MAX_MONITORS;
   const nextMax = Math.max(Number(current?.maxMonitors) || 0, Number(planMax) || PAID_DEFAULT_MAX_MONITORS);
 
@@ -776,6 +809,51 @@ export async function activatePayment({ paymentRecord, mpPayment, updateUser, fi
   return updated;
 }
 
+/** Marca o pagamento como aprovado e devolve o registro atualizado (idempotente). */
+function markPaymentApproved(paymentRecord, mpPayment) {
+  const list = readPayments();
+  const idx = list.findIndex((p) => p.id === paymentRecord.id);
+  if (idx < 0) return { record: paymentRecord, receiptAlreadySent: false };
+  const receiptAlreadySent = Boolean(list[idx].receiptSentAt);
+  list[idx] = {
+    ...list[idx],
+    status: 'approved',
+    mpPaymentId: mpPayment?.id != null ? String(mpPayment.id) : list[idx].mpPaymentId,
+    paidAt: list[idx].paidAt || new Date().toISOString(),
+    receiptSentAt: list[idx].receiptSentAt || null,
+  };
+  writePayments(list);
+  return { record: list[idx], receiptAlreadySent };
+}
+
+/** Diário Oficial pago: soma dias ao acesso do Diário, sem mexer na assinatura de monitoramento. */
+function activateDiarioPayment({ paymentRecord, mpPayment, updateUser, current, plan, days }) {
+  const list = readPayments();
+  const prev = list.find((p) => p.id === paymentRecord.id);
+  // Evita somar dias duas vezes quando webhook e polling confirmam o mesmo pagamento.
+  if (prev?.status === 'approved' && prev?.diarioUntil) {
+    return current ? updateUser(paymentRecord.userId, {}) : null;
+  }
+  const now = Date.now();
+  const existing = current?.diarioPaidUntil ? Date.parse(current.diarioPaidUntil) : 0;
+  const base = existing > now ? existing : now;
+  const diarioPaidUntil = new Date(base + days * 24 * 60 * 60 * 1000).toISOString();
+  const updated = updateUser(paymentRecord.userId, { diarioPaidUntil, diarioPlanId: paymentRecord.planId });
+  const { record, receiptAlreadySent } = markPaymentApproved(paymentRecord, mpPayment);
+  const all = readPayments();
+  const i = all.findIndex((p) => p.id === paymentRecord.id);
+  if (i >= 0) {
+    all[i] = { ...all[i], kind: 'diario', diarioUntil: diarioPaidUntil };
+    writePayments(all);
+  }
+  if (!receiptAlreadySent) {
+    void sendPaymentReceipt({ user: updated || current, plan, paymentRecord: record, expiresAt: diarioPaidUntil, mpPayment }).catch(
+      (err) => console.error('[billing] recibo diário', err?.message || err)
+    );
+  }
+  return updated;
+}
+
 async function sendPaymentReceipt({ user, plan, paymentRecord, expiresAt, mpPayment }) {
   const { isMailConfigured, sendPaymentReceiptEmail, appBaseUrl } = await import('./mail.js');
   if (!isMailConfigured()) {
@@ -796,7 +874,7 @@ async function sendPaymentReceipt({ user, plan, paymentRecord, expiresAt, mpPaym
     paymentId: paymentRecord.id,
     mpPaymentId: mpPayment?.id != null ? String(mpPayment.id) : paymentRecord.mpPaymentId,
     paidAt: paymentRecord.paidAt || new Date().toISOString(),
-    appUrl: `${appBaseUrl(null)}/#billing`,
+    appUrl: `${appBaseUrl(null)}/${plan?.kind === 'diario' ? '#diario' : '#billing'}`,
   });
 
   const list = readPayments();
@@ -836,6 +914,7 @@ function findOrBuildPaymentRecord(mpPayment) {
     id: paymentId,
     userId: metaUserId,
     planId: plan.id,
+    kind: plan.kind || 'monitor',
     amount: Number(plan.price),
     days: Number(plan.days),
     status: 'pending',

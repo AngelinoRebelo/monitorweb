@@ -111,6 +111,7 @@ const VIEW_TITLES = {
   dashboard: 'Painel',
   monitors: 'Monitores',
   diario: 'Diário Oficial',
+  'diario-offer': 'Diário Oficial',
   billing: 'Planos',
   admin: 'Admin',
   'billing-admin': 'Cobranças',
@@ -144,7 +145,8 @@ function enforceAccessGate() {
     return;
   }
   document.body.classList.add('access-restricted');
-  if (currentView !== 'billing') setView('billing');
+  const diarioViews = ['diario-offer', ...(currentUser?.diarioAccess ? ['diario'] : [])];
+  if (currentView !== 'billing' && !diarioViews.includes(currentView)) setView('billing');
 }
 
 function formatDate(iso) {
@@ -249,18 +251,19 @@ function changesLabel(count) {
 }
 
 function setView(view) {
-  if (currentUser?.accessRestricted && currentUser?.role !== 'admin' && view !== 'billing') {
+  const diarioOk = view === 'diario-offer' || (view === 'diario' && currentUser?.diarioAccess);
+  if (currentUser?.accessRestricted && currentUser?.role !== 'admin' && view !== 'billing' && !diarioOk) {
     view = 'billing';
   }
   if ((view === 'admin' || view === 'billing-admin') && currentUser?.role !== 'admin') {
     view = 'dashboard';
   }
-  if (view === 'diario' && !currentUser?.diarioAccess) view = 'dashboard';
+  if (view === 'diario' && !currentUser?.diarioAccess) view = 'diario-offer';
   currentView = view;
   if (location.hash.replace('#', '').split('?')[0] !== view) {
     history.replaceState(null, '', `#${view}`);
   }
-  document.querySelectorAll('.side-link').forEach((btn) => {
+  document.querySelectorAll('.side-link, .side-offer').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.view === view);
   });
   document.querySelectorAll('.view').forEach((section) => {
@@ -269,7 +272,7 @@ function setView(view) {
   });
   if (els.viewTitle) els.viewTitle.textContent = VIEW_TITLES[view] || view;
   if (view === 'admin') refreshAdmin().catch((err) => adminFlash(err.message, true));
-  if (view === 'billing') refreshBilling().catch(console.error);
+  if (view === 'billing' || view === 'diario-offer') refreshBilling().catch(console.error);
   if (view === 'billing-admin') {
     refreshBillingAdmin().catch((err) => billingAdminFlash(err.message, true));
   }
@@ -365,6 +368,14 @@ function syncQuotaUi(quota) {
   els.quotaHint.textContent = `Sites: ${quota.used} de ${quota.maxMonitors} disponíveis.`;
 }
 
+/** Mostra o Diário para quem tem acesso e a oferta para quem ainda não tem. */
+function syncDiarioNav(user = currentUser) {
+  const has = Boolean(user?.diarioAccess);
+  $('#nav-diario')?.classList.toggle('hidden', !has);
+  $('#nav-diario-offer')?.classList.toggle('hidden', has || !user);
+  if (has) initDiario(api);
+}
+
 function applyAccountUser(user) {
   if (!user?.id) return;
   const idx = cachedUsers.findIndex((u) => u.id === user.id);
@@ -379,14 +390,18 @@ function applyAccountUser(user) {
   } else if (currentUser?.role === 'admin') cachedUsers = [...cachedUsers, user];
 
   if (currentUser?.id === user.id) {
+    const hadDiario = Boolean(currentUser?.diarioAccess);
     currentUser = { ...currentUser, ...user };
+    syncDiarioNav(currentUser);
+    if (!hadDiario && currentUser.diarioAccess && currentView === 'diario-offer') setView('diario');
+    if (currentView === 'diario-offer') renderDiarioOffer();
     syncEmailNotifyUi(currentUser);
     syncIntervalInputs();
     enforceAccessGate();
     if (els.quotaHint && user.maxMonitors != null && user.monitorCount != null) {
       syncQuotaUi({ used: user.monitorCount, maxMonitors: user.maxMonitors });
     }
-    if (currentView === 'billing') renderPlans(cachedPlans);
+    if (currentView === 'billing') renderPlans([...cachedPlans, ...cachedDiarioPlans]);
   }
 
   if (currentView === 'admin' && currentUser?.role === 'admin') {
@@ -397,7 +412,11 @@ function applyAccountUser(user) {
 async function refreshSessionUi() {
   try {
     const me = await api('/auth/me');
+    const hadDiario = Boolean(currentUser?.diarioAccess);
     currentUser = me.user;
+    syncDiarioNav(currentUser);
+    // Pagou o Diário com a oferta aberta: leva direto para a ferramenta.
+    if (!hadDiario && currentUser?.diarioAccess && currentView === 'diario-offer') setView('diario');
     syncEmailNotifyUi(currentUser);
     syncIntervalInputs();
     if (me.user?.accessRestricted && me.user?.role !== 'admin') {
@@ -1113,7 +1132,7 @@ function renderAdminDetail(u) {
             `<h4>Notificação por e-mail</h4>
             <label class="adm-switch">
               <input type="checkbox" class="email-allowed" data-action="toggle-email-allow" ${u.emailNotifyAllowed ? 'checked' : ''} />
-              <span><strong>Liberar opção de e-mail</strong><small>Permite ao usuário ativar alertas por e-mail (salva na hora).</small></span>
+              <span><strong>Liberar opção de e-mail</strong><small>Desmarcado, bloqueia os alertas por e-mail mesmo em plano pago (salva na hora).</small></span>
             </label>
             <label class="adm-field">Limite de e-mails por dia
               <input type="number" min="0" max="500" class="email-daily-limit" value="${mailMax}" />
@@ -1134,10 +1153,21 @@ function renderAdminDetail(u) {
           ${panel(
             'acessos',
             `<h4>Acessos a módulos</h4>
+            ${
+              u.diarioPaid
+                ? `<p class="hint">Diário Oficial <strong>pago</strong> até ${escapeHtml(formatDate(u.diarioPaidUntil))}${
+                    adminPlanLabels[u.diarioPlanId] ? ` · ${escapeHtml(adminPlanLabels[u.diarioPlanId])}` : ''
+                  }.</p>`
+                : u.diarioPaidUntil
+                  ? `<p class="hint">Plano do Diário venceu em ${escapeHtml(formatDate(u.diarioPaidUntil))}.</p>`
+                  : ''
+            }
             <label class="adm-switch">
-              <input type="checkbox" class="diario-allowed" ${u.diarioAccess ? 'checked' : ''} ${isAdmin ? 'disabled' : ''} />
+              <input type="checkbox" class="diario-allowed" ${u.diarioAllowed || isAdmin ? 'checked' : ''} ${isAdmin ? 'disabled' : ''} />
               <span><strong>Diário Oficial</strong><small>${
-                isAdmin ? 'O administrador sempre tem acesso.' : 'Mostra o Diário no menu do usuário (salva na hora).'
+                isAdmin
+                  ? 'O administrador sempre tem acesso.'
+                  : 'Liberação manual, sem pagamento (salva na hora). Quem paga o plano do Diário é liberado automaticamente.'
               }</small></span>
             </label>`
           )}
@@ -1361,7 +1391,7 @@ function connectSse() {
   };
 }
 
-document.querySelectorAll('.side-link').forEach((btn) => {
+document.querySelectorAll('.side-link, .side-offer').forEach((btn) => {
   btn.addEventListener('click', () => setView(btn.dataset.view));
 });
 
@@ -1993,8 +2023,50 @@ function billingAdminFlash(message, isError = false) {
   els.billingAdminFlash.classList.toggle('warn-text', isError);
 }
 
+let cachedDiarioPlans = [];
+
+function planById(id) {
+  return cachedPlans.find((p) => p.id === id) || cachedDiarioPlans.find((p) => p.id === id) || null;
+}
+
+function renderDiarioOffer() {
+  const host = document.getElementById('do-plans');
+  if (!host) return;
+  const status = document.getElementById('do-status');
+  if (status) {
+    const until = currentUser?.diarioPaidUntil;
+    const active = currentUser?.diarioAccess;
+    status.hidden = !active;
+    status.textContent = active
+      ? `Seu Diário Oficial está liberado${until ? ` até ${formatDate(until)}` : ''}. Pagar de novo soma dias ao prazo.`
+      : '';
+  }
+  if (!cachedDiarioPlans.length) {
+    host.innerHTML = `<p class="empty">Os planos do Diário estarão disponíveis em breve.</p>`;
+    return;
+  }
+  host.innerHTML = cachedDiarioPlans
+    .map((p) => {
+      const days = Number(p.days) || 0;
+      const perDay = days ? Number(p.price) / days : 0;
+      const features = Array.isArray(p.features) ? p.features : [];
+      return `
+    <article class="card do-plan">
+      <h4>${escapeHtml(p.label)}</h4>
+      <p class="do-price">${escapeHtml(brl(p.price))}<span> / ${days === 1 ? '1 dia' : `${days} dias`}</span></p>
+      ${perDay ? `<p class="hint">≈ ${escapeHtml(brl(perDay))} por dia</p>` : ''}
+      <ul>${features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
+      <button type="button" class="btn primary" data-action="checkout" data-plan-id="${escapeHtml(p.id)}">Assinar o Diário</button>
+    </article>`;
+    })
+    .join('');
+}
+
 function renderPlans(plans) {
-  cachedPlans = plans || [];
+  const all = plans || [];
+  cachedDiarioPlans = all.filter((p) => p.kind === 'diario');
+  cachedPlans = all.filter((p) => p.kind !== 'diario');
+  renderDiarioOffer();
   if (!els.plansGrid) return;
   if (!cachedPlans.length) {
     els.plansGrid.innerHTML = `<p class="empty">Nenhum plano disponível no momento.</p>`;
@@ -2260,11 +2332,23 @@ function fillPayOperation(plan) {
   if (els.pixSummary) {
     els.pixSummary.textContent = `R$ ${amount.toFixed(2).replace('.', ',')}`;
   }
+  const isDiario = plan?.kind === 'diario';
   if (els.payOpDesc) {
-    els.payOpDesc.textContent =
-      'Você está pagando a liberação deste plano no MonitorWeb: alertas por e-mail e limite ampliado de sites pelo período contratado.';
+    els.payOpDesc.textContent = isDiario
+      ? 'Você está assinando o Diário Oficial no MonitorWeb: leitura diária do DOERJ, busca por palavras-chave e resumo por e-mail. O acesso é liberado automaticamente após a confirmação.'
+      : 'Você está pagando a liberação deste plano no MonitorWeb: alertas por e-mail e limite ampliado de sites pelo período contratado.';
   }
-  if (els.payOpDetails) {
+  if (els.payOpDetails && isDiario) {
+    const rows = [
+      ['Produto', /di[aá]rio/i.test(label) ? label : `Diário Oficial · ${label}`],
+      ['Valor', `R$ ${amount.toFixed(2).replace('.', ',')}`],
+      ['Vigência', days === 1 ? '1 dia' : `${days} dias`],
+      ...(plan.features || []).slice(0, 4).map((f) => ['Inclui', f]),
+    ];
+    els.payOpDetails.innerHTML = rows
+      .map(([k, v]) => `<li><span>${escapeHtml(k)}</span><span>${escapeHtml(v)}</span></li>`)
+      .join('');
+  } else if (els.payOpDetails) {
     const rows = [
       ['Produto', `Assinatura MonitorWeb · ${label}`],
       ['Valor', `R$ ${amount.toFixed(2).replace('.', ',')}`],
@@ -2367,7 +2451,7 @@ els.plansGrid?.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-action="checkout"]');
   if (!btn || btn.disabled) return;
   const planId = btn.dataset.planId;
-  const plan = cachedPlans.find((p) => p.id === planId);
+  const plan = planById(planId);
   const billing = currentUser?.billing || {};
   const activePlanId =
     billing.entitled && (billing.status === 'active' || billing.source === 'paid')
@@ -2401,6 +2485,22 @@ document.querySelectorAll('.pay-method-tab').forEach((tab) => {
   tab.addEventListener('click', () => setPayMethod(tab.dataset.payMethod));
 });
 
+document.getElementById('do-plans')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action="checkout"]');
+  if (!btn || btn.disabled) return;
+  const plan = planById(btn.dataset.planId);
+  if (!plan) return;
+  openPayDialog(plan);
+  btn.disabled = true;
+  try {
+    await startPixCheckout(plan.id);
+  } catch (err) {
+    if (els.pixWaiting) els.pixWaiting.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 els.pixClose?.addEventListener('click', () => closePixDialog());
 els.pixDialog?.addEventListener('click', (e) => {
   if (e.target === els.pixDialog) closePixDialog();
@@ -2423,8 +2523,9 @@ els.pixCopyBtn?.addEventListener('click', async () => {
   }
 });
 
-const brl = (n) =>
-  (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function brl(n) {
+  return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 function planSummaryText(days, price) {
   const d = Number(days) || 0;
@@ -2451,9 +2552,13 @@ function renderPlansAdmin(plans) {
     .map((p, i) => {
       const on = p.active !== false;
       return `
-    <div class="plan-admin-row${on ? '' : ' is-inactive'}" data-idx="${i}">
+    <div class="plan-admin-row${on ? '' : ' is-inactive'}${p.kind === 'diario' ? ' is-diario' : ''}" data-idx="${i}">
       <div class="plan-admin-top">
         <input type="text" class="plan-label" aria-label="Nome do plano" placeholder="Nome do plano" value="${escapeHtml(p.label || '')}" />
+        <select class="plan-kind" aria-label="Tipo do plano" title="O que este plano libera">
+          <option value="monitor"${p.kind === 'diario' ? '' : ' selected'}>Monitoramento</option>
+          <option value="diario"${p.kind === 'diario' ? ' selected' : ''}>Diário Oficial</option>
+        </select>
         <span class="plan-admin-summary">${escapeHtml(planSummaryText(p.days, p.price))}</span>
         <label class="notify-switch billing-toggle plan-admin-active${on ? ' is-on' : ''}" title="Exibir este plano para os clientes">
           <span class="notify-switch-label">Ativo</span>
@@ -2467,7 +2572,7 @@ function renderPlansAdmin(plans) {
         <label>Preço
           <span class="ba-prefix"><span aria-hidden="true">R$</span><input type="number" min="0" step="0.01" class="plan-price" value="${Number(p.price) || 0}" /></span>
         </label>
-        <label>Sites monitorados<input type="number" min="1" max="1000" class="plan-max-monitors" value="${Number(p.maxMonitors) || 100}" /></label>
+        <label class="plan-sites-field">Sites monitorados<input type="number" min="1" max="1000" class="plan-max-monitors" value="${Number(p.maxMonitors) || 100}" /></label>
       </div>
       <label class="plan-features-field">Benefícios exibidos ao cliente (um por linha)
         <textarea class="plan-features" rows="2">${escapeHtml(
@@ -2482,6 +2587,9 @@ function renderPlansAdmin(plans) {
 
 els.plansAdminList?.addEventListener('input', (e) => {
   setPlansDirty(true);
+  if (e.target.classList?.contains('plan-kind')) {
+    e.target.closest('.plan-admin-row')?.classList.toggle('is-diario', e.target.value === 'diario');
+  }
   const row = e.target.closest('.plan-admin-row');
   if (!row) return;
   const summary = row.querySelector('.plan-admin-summary');
@@ -2509,6 +2617,7 @@ function collectPlansAdminFromDom() {
   const rows = [...(els.plansAdminList?.querySelectorAll('.plan-admin-row') || [])];
   return rows.map((row, i) => ({
     id: row.querySelector('.plan-id')?.value || `plan-${Date.now()}-${i}`,
+    kind: row.querySelector('.plan-kind')?.value === 'diario' ? 'diario' : 'monitor',
     label: row.querySelector('.plan-label')?.value.trim() || '',
     days: Number(row.querySelector('.plan-days')?.value) || 1,
     price: Number(row.querySelector('.plan-price')?.value) || 0,
@@ -2917,10 +3026,7 @@ bootMobileAppChrome();
     if (els.navBilling && me.user?.role === 'admin') {
       els.navBilling.classList.remove('hidden');
     }
-    if (me.user?.diarioAccess) {
-      $('#nav-diario')?.classList.remove('hidden');
-      initDiario(api);
-    }
+    syncDiarioNav(me.user);
     syncEmailNotifyUi(me.user);
     syncIntervalInputs();
     if (els.quotaHint && me.quota) {

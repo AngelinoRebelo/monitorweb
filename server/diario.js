@@ -39,8 +39,9 @@ export const DEFAULT_CONFIG = {
   emailTo: [], // vazio = e-mail da própria conta
 };
 
+/** Recebe o usuário público (publicUser), que já traz diarioAccess calculado (admin, pago ou liberado). */
 export function canUseDiario(user) {
-  return Boolean(user && user.active !== false && (user.role === 'admin' || user.diarioAllowed === true));
+  return Boolean(user && user.active !== false && (user.role === 'admin' || user.diarioAccess === true));
 }
 
 /** Data, hora e dia da semana (0 = segunda) em Brasília. */
@@ -413,7 +414,7 @@ function schedulerTick() {
     cleanup(now.day);
   }
   for (const user of listPublicUsers()) {
-    if (!canUseDiario(user) || (user.accessRestricted && user.role !== 'admin')) continue;
+    if (!canUseDiario(user)) continue;
     const cfg = getConfig(user.id);
     // só entra na agenda depois que o usuário salvou a configuração pelo menos uma vez
     if (!cfg.saved || !cfg.auto || !cfg.days.includes(now.weekday) || now.hhmm < cfg.time) continue;
@@ -462,7 +463,10 @@ export const diarioRouter = Router();
 
 diarioRouter.use((req, res, next) => {
   if (!canUseDiario(req.user)) {
-    return res.status(403).json({ error: 'O Diário Oficial não está liberado para a sua conta. Fale com o administrador.' });
+    return res.status(403).json({
+      error: 'O Diário Oficial não está liberado para a sua conta. Assine um plano do Diário em “Conheça o Diário Oficial”.',
+      code: 'DIARIO_PLAN_REQUIRED',
+    });
   }
   return next();
 });
