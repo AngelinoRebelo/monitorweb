@@ -4,7 +4,7 @@
  *   RESEND_API_KEY + MAIL_FROM
  *   BREVO_API_KEY + MAIL_FROM
  * Optional:
- *   APP_BASE_URL=https://monitorweb-br.fly.dev
+ *   APP_BASE_URL=https://monitorweb.online
  */
 
 import { fetch as undiciFetch } from 'undici';

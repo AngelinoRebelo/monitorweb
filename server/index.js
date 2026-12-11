@@ -41,6 +41,26 @@ const PUBLIC_FILES = new Set([
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+// Endereço oficial: quem abre o antigo *.fly.dev é levado ao domínio de APP_BASE_URL.
+// A API não é redirecionada (webhooks e apps antigos continuam funcionando no endereço antigo).
+const canonicalUrl = (() => {
+  try {
+    return process.env.APP_BASE_URL ? new URL(process.env.APP_BASE_URL) : null;
+  } catch {
+    return null;
+  }
+})();
+if (canonicalUrl && !canonicalUrl.hostname.endsWith('.fly.dev')) {
+  app.use((req, res, next) => {
+    const host = String(req.hostname || '');
+    const isPage = req.method === 'GET' || req.method === 'HEAD';
+    if (host.endsWith('.fly.dev') && isPage && !req.path.startsWith('/api/')) {
+      return res.redirect(301, `${canonicalUrl.origin}${req.originalUrl}`);
+    }
+    next();
+  });
+}
 app.use(express.json({ limit: '1mb' }));
 app.use(attachUser);
 setupLiveReload(app, publicDir);

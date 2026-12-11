@@ -32,7 +32,7 @@ O AVD `MonitorWeb_Lite` usa 1024 MB RAM, 2 cores e tela 720×1280.
 ```bash
 cd mobile
 npm install
-npm run prepare:prod    # aponta para https://monitorweb-br.fly.dev
+npm run prepare:prod    # aponta para https://monitorweb.online
 # se ainda não existir a pasta android/:
 npx cap add android
 npm run sync
