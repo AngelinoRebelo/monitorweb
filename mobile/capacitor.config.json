@@ -5,6 +5,11 @@
   "android": {
     "allowMixedContent": false
   },
+  "ios": {
+    "contentInset": "never",
+    "scheme": "MonitorWeb",
+    "backgroundColor": "#0b1c16"
+  },
   "server": {
     "url": "https://monitorweb-br.fly.dev",
     "cleartext": false,

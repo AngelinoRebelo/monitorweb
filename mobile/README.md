@@ -1,6 +1,6 @@
-# MonitorWeb — app Android (Capacitor)
+# MonitorWeb — apps Android e iOS (Capacitor)
 
-Casca nativa para testar e, depois, publicar na Play Store.
+Casca nativa para testar e, depois, publicar na Play Store e na App Store.
 **A web em produção/local continua independente** — este app só abre a URL do MonitorWeb num WebView.
 
 ## Pré-requisitos
@@ -108,3 +108,56 @@ Identidade do app (já definida):
 
 - Nada em `server/`, `public/` ou deploy Railway
 - Dados continuam no volume `/data` (JSON) do backend
+
+
+## Testar o layout no celular pela rede (recarga instantânea)
+
+O servidor de desenvolvimento roda nesta máquina e é aberto pelo navegador do celular na mesma rede Wi‑Fi.
+Cada alteração em `public/` aparece no celular na hora (CSS troca sem recarregar; HTML/JS recarrega a página);
+alteração em `server/` reinicia o servidor e a página volta sozinha.
+
+```bash
+# na raiz do repo
+LIVE_RELOAD=1 DATA_DIR=./data/dev-mobile node --watch server/index.js
+```
+
+No celular: `http://IP_DESTA_MAQUINA:3000` (veja o IP com `hostname -I`). A base `data/dev-mobile` é só de teste;
+a primeira conta criada vira admin. `LIVE_RELOAD` nunca é ligado em produção.
+
+Para abrir o mesmo servidor dentro do app (Android, celular na mesma rede):
+
+```bash
+cd mobile
+MONITORWEB_URL=http://IP_DESTA_MAQUINA:3000 npm run prepare:local
+```
+
+## Layout do app
+
+O app usa o layout de celular do site (`public/mobile.css`, só abaixo de 900px de largura — o desktop não muda):
+barra superior com o título da tela, abas inferiores (Painel, Monitores, Diário, Planos), gaveta de conta no menu ☰
+(Alertas, Sair e, para o admin, Admin e Cobranças), áreas seguras do notch/barra de gestos e campos de 16px
+(o iOS não dá zoom). Dentro do app (`body.is-native-app`) o download do APK fica escondido.
+
+## iOS / App Store (precisa de um Mac)
+
+O projeto iOS só pode ser gerado e compilado no macOS com Xcode. Neste repositório já está pronto:
+`appId` `br.com.monitorweb.app`, bloco `ios` no `capacitor.config.json` e o layout com áreas seguras.
+
+No Mac:
+
+```bash
+cd mobile
+npm install
+npm run config:prod
+npm run add:ios        # instala @capacitor/ios e cria a pasta ios/
+npm run sync:ios
+npm run open:ios       # abre no Xcode
+```
+
+No Xcode: escolha o Team (conta Apple Developer, US$ 99/ano), ícones e splash em `App/Assets.xcassets`,
+e rode no simulador ou no iPhone. Para publicar: Product → Archive → enviar ao App Store Connect (TestFlight).
+
+Atenção à diretriz 4.2 da Apple (apps que só abrem um site podem ser recusados): o app já usa notificações
+locais nativas; antes de enviar, vale adicionar push (APNs) e garantir login, planos e monitoramento
+funcionando bem dentro do app. Pagamentos de assinatura digital dentro de apps iOS podem exigir compra
+pelo sistema da Apple — avaliar antes do envio.

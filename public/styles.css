@@ -63,6 +63,10 @@ body {
   backdrop-filter: blur(10px);
 }
 
+.m-only {
+  display: none;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: 220px 1fr;
