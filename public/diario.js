@@ -64,6 +64,7 @@ async function load() {
     configFilled = true;
   }
   renderStatus();
+  renderQuota();
   renderEditions();
   renderOrgPick();
   schedule();
@@ -90,6 +91,29 @@ function renderStatus() {
   const date = $('#dia-date');
   date.max = state.today;
   if (!date.value) date.value = state.today;
+}
+
+const brlFmt = (n) => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function renderQuota(forceShow = false) {
+  const box = $('#dia-quota');
+  const q = state?.quota;
+  if (!box || !q) return;
+  box.hidden = !q.limited;
+  if (!q.limited) return;
+  const out = q.remainingToday <= 0 && q.credits <= 0;
+  box.classList.toggle('is-out', out || forceShow);
+  $('#dia-quota-text').innerHTML =
+    `Buscas hoje: <strong>${q.usedToday}/${q.included}</strong>` +
+    (q.credits ? ` · créditos: <strong>${q.credits}</strong>` : '') +
+    ` · busca adicional: <strong>${esc(brlFmt(q.extraPrice))}</strong>`;
+}
+
+function buyExtra() {
+  const quantity = Number($('#dia-extra-qty')?.value) || 1;
+  window.dispatchEvent(
+    new CustomEvent('mw:buy-diario-extra', { detail: { quantity, unitPrice: state?.quota?.extraPrice } })
+  );
 }
 
 function selectedOrgs() {
@@ -261,6 +285,7 @@ async function onEditionAction(e) {
     await load();
   } catch (err) {
     flash(msg, err.message);
+    if (err.code === 'DIARIO_EXTRA_REQUIRED') renderQuota(true);
     btn.disabled = false;
   }
 }
@@ -278,10 +303,19 @@ function bind() {
       await load();
     } catch (err) {
       flash(msg, err.message);
+      if (err.code === 'DIARIO_EXTRA_REQUIRED') {
+        if (err.data?.quota && state) state.quota = err.data.quota;
+        renderQuota(true);
+      }
     }
   });
 
   $('#dia-list').addEventListener('click', onEditionAction);
+  $('#dia-extra-buy')?.addEventListener('click', buyExtra);
+  // Pagamento confirmado (app.js): recarrega cota e créditos.
+  window.addEventListener('mw:diario-refresh', () => {
+    if (visible) load().catch(() => {});
+  });
 
   $('#dia-orgs-chips')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-org-remove]');

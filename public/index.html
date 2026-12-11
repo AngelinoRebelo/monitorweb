@@ -251,6 +251,18 @@
                 <button type="submit" id="dia-run" class="btn primary">Analisar</button>
               </form>
               <p id="dia-msg" class="hint" hidden></p>
+              <div id="dia-quota" class="dia-quota" hidden>
+                <span id="dia-quota-text"></span>
+                <span class="dia-quota-buy">
+                  <select id="dia-extra-qty" aria-label="Quantidade de buscas adicionais">
+                    <option value="1">1 busca</option>
+                    <option value="3">3 buscas</option>
+                    <option value="5">5 buscas</option>
+                    <option value="10">10 buscas</option>
+                  </select>
+                  <button type="button" id="dia-extra-buy" class="btn small">Comprar busca adicional</button>
+                </span>
+              </div>
               <div class="section-head dia-head">
                 <h2>Edições</h2>
                 <span class="hint">O jornal completo fica guardado por 30 dias; as análises, sempre.</span>
@@ -355,7 +367,7 @@
         <section id="view-billing" class="view">
           <div class="panel billing-panel">
             <p class="lead">
-              Escolha um plano para liberar notificações por e-mail e ampliar o limite de sites.
+              Escolha um plano: monitoramento de sites com alertas por e-mail, o Diário Oficial ou os dois juntos.
               Pague com <strong>Pix</strong> ou <strong>cartão</strong> na própria página.
             </p>
             <p id="billing-status" class="hint"></p>
@@ -428,7 +440,8 @@
                   </div>
                 </form>
 
-                <form id="trial-config-form" class="card billing-card ba-aside-card">
+                <div class="ba-aside">
+                <form id="trial-config-form" class="card billing-card">
                   <h2>Período de teste</h2>
                   <p class="hint">Padrão aplicado a toda conta nova.</p>
                   <label>
@@ -445,6 +458,21 @@
                   </label>
                   <button type="submit" class="btn primary">Salvar trial</button>
                 </form>
+
+                <form id="diario-quota-form" class="card billing-card">
+                  <h2>Buscas do Diário</h2>
+                  <p class="hint">Vale para quem assina um plano com Diário. Admin e quem você liberar manualmente não têm limite.</p>
+                  <label>
+                    Buscas incluídas por dia
+                    <input id="billing-diario-daily" type="number" min="0" max="50" value="1" />
+                  </label>
+                  <label>
+                    Preço da busca adicional (R$)
+                    <input id="billing-diario-extra" type="number" min="0.5" step="0.5" value="3" />
+                  </label>
+                  <button type="submit" class="btn primary">Salvar buscas</button>
+                </form>
+                </div>
               </div>
             </div>
 

@@ -3943,7 +3943,9 @@ textarea::placeholder {
   margin: 0.25rem 0 0;
 }
 
-.ba-aside-card {
+.ba-aside {
+  display: grid;
+  gap: 1rem;
   position: sticky;
   top: 4rem;
 }
@@ -4184,7 +4186,7 @@ textarea::placeholder {
     grid-template-columns: 1fr;
   }
 
-  .ba-aside-card {
+  .ba-aside {
     position: static;
   }
 }
@@ -4810,4 +4812,74 @@ textarea::placeholder {
   .plan-admin-top {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+}
+
+
+/* ---------------------------------------------------------------- Diário: cota e tipos de plano */
+
+.dia-quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.16);
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.dia-quota[hidden] {
+  display: none;
+}
+
+.dia-quota strong {
+  color: var(--ink);
+}
+
+.dia-quota.is-out {
+  border-color: rgba(224, 179, 90, 0.5);
+}
+
+.dia-quota-buy {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.dia-quota-buy select {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  color-scheme: dark;
+}
+
+.plan-kind-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(212, 162, 76, 0.14);
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+
+.plan-kind-tag.is-combo {
+  background: rgba(93, 202, 160, 0.14);
+  color: var(--ok);
+}
+
+.do-plan.is-combo {
+  border-color: rgba(93, 202, 160, 0.45);
 }

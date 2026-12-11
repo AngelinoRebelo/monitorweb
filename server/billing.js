@@ -8,7 +8,21 @@ import { appBaseUrl } from './mail.js';
 const CONFIG_FILE = path.join(DATA_DIR, 'billing-config.json');
 const PAYMENTS_FILE = path.join(DATA_DIR, 'billing-payments.json');
 
-export const PLAN_KINDS = ['monitor', 'diario'];
+export const PLAN_KINDS = ['monitor', 'diario', 'combo'];
+/** Produto avulso: buscas adicionais do Diário além das incluídas por dia. */
+export const DIARIO_EXTRA_PLAN_ID = 'diario-extra';
+export const DIARIO_EXTRA_DEFAULT_PRICE = 3;
+export const DIARIO_DAILY_SEARCHES_DEFAULT = 1;
+const MAX_EXTRA_QTY = 50;
+
+/** O plano libera o Diário Oficial? */
+export function planIncludesDiario(plan) {
+  return plan?.kind === 'diario' || plan?.kind === 'combo';
+}
+/** O plano libera o monitoramento (assinatura, e-mail, sites)? */
+export function planIncludesMonitor(plan) {
+  return !plan?.kind || plan.kind === 'monitor' || plan.kind === 'combo';
+}
 
 const DEFAULT_DIARIO_PLANS = [
   {
@@ -81,7 +95,9 @@ function normalizePlan(p = {}) {
   const defaults =
     kind === 'diario'
       ? ['Leitura diária do Diário Oficial', 'Busca por palavras-chave', 'Resumo com IA por e-mail']
-      : ['Alertas por e-mail', `Até ${maxMonitors} sites para monitoramento`];
+      : kind === 'combo'
+        ? ['Alertas por e-mail', `Até ${maxMonitors} sites para monitoramento`, 'Diário Oficial com resumo por IA']
+        : ['Alertas por e-mail', `Até ${maxMonitors} sites para monitoramento`];
   return {
     id: String(p.id || randomUUID()).slice(0, 40),
     kind,
@@ -130,6 +146,17 @@ function defaultConfig() {
   };
 }
 
+function priceOr(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : fallback;
+}
+
+function intRange(v, fallback, min, max) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : fallback;
+}
+
 export function getBillingConfig() {
   const cfg = readJson(CONFIG_FILE, defaultConfig());
   const envToken = process.env.MP_ACCESS_TOKEN || process.env.MERCADOPAGO_ACCESS_TOKEN || '';
@@ -162,6 +189,8 @@ export function getBillingConfig() {
     plans,
     mercadoPago: mp,
     diarioPlansSeeded: Boolean(cfg.diarioPlansSeeded),
+    diarioExtraPrice: priceOr(cfg.diarioExtraPrice, DIARIO_EXTRA_DEFAULT_PRICE),
+    diarioDailySearches: intRange(cfg.diarioDailySearches, DIARIO_DAILY_SEARCHES_DEFAULT, 0, 50),
   };
 }
 
@@ -182,6 +211,14 @@ export function saveBillingConfig(patch = {}) {
       ? patch.plans.map((p) => normalizePlan(p))
       : current.plans,
     diarioPlansSeeded: true,
+    diarioExtraPrice:
+      patch.diarioExtraPrice != null
+        ? priceOr(patch.diarioExtraPrice, current.diarioExtraPrice)
+        : current.diarioExtraPrice,
+    diarioDailySearches:
+      patch.diarioDailySearches != null
+        ? intRange(patch.diarioDailySearches, current.diarioDailySearches, 0, 50)
+        : current.diarioDailySearches,
     mercadoPago: {
       accessToken:
         patch.mercadoPago?.accessToken != null
@@ -213,6 +250,8 @@ export function publicBillingConfig(cfg = getBillingConfig()) {
     trialEmailDailyLimit: cfg.trialEmailDailyLimit ?? TRIAL_EMAIL_DAILY_LIMIT,
     plans: (cfg.plans || []).filter((p) => p.active !== false),
     allPlans: cfg.plans || [],
+    diarioExtraPrice: cfg.diarioExtraPrice ?? DIARIO_EXTRA_DEFAULT_PRICE,
+    diarioDailySearches: cfg.diarioDailySearches ?? DIARIO_DAILY_SEARCHES_DEFAULT,
     mercadoPago: {
       enabled: Boolean(mp.enabled && mp.accessToken),
       configured: Boolean(mp.accessToken),
@@ -482,7 +521,8 @@ async function mpFetch(pathname, { method = 'GET', body, accessToken, headers = 
 
 /** Create in-page Pix checkout (QR) instead of redirecting to Checkout Pro. */
 function assertPlanCheckoutAllowed(user, plan) {
-  if (plan.kind === 'diario') return; // Diário pode ser renovado a qualquer momento (soma ao prazo).
+  // Diário e buscas avulsas podem ser comprados a qualquer momento (somam ao prazo / créditos).
+  if (plan.kind === 'diario' || plan.kind === 'diario-extra') return;
   const state = getBillingState(user);
   if (
     state.entitled &&
@@ -500,9 +540,23 @@ function assertPlanCheckoutAllowed(user, plan) {
   }
 }
 
-function resolveCheckoutPlan(planId) {
+function resolveCheckoutPlan(planId, quantity = 1) {
   const cfg = getBillingConfig();
-  const plan = (cfg.plans || []).find((p) => p.id === planId && p.active !== false);
+  let plan = null;
+  if (planId === DIARIO_EXTRA_PLAN_ID) {
+    const qty = Math.min(MAX_EXTRA_QTY, Math.max(1, Math.floor(Number(quantity) || 1)));
+    plan = {
+      id: DIARIO_EXTRA_PLAN_ID,
+      kind: 'diario-extra',
+      label: qty === 1 ? 'Busca adicional do Diário' : `${qty} buscas adicionais do Diário`,
+      days: 0,
+      quantity: qty,
+      price: Math.round(cfg.diarioExtraPrice * qty * 100) / 100,
+      features: [`${qty} busca(s) além das incluídas por dia`],
+    };
+  } else {
+    plan = (cfg.plans || []).find((p) => p.id === planId && p.active !== false) || null;
+  }
   if (!plan) throw new Error('Plano inválido ou inativo.');
   if (!cfg.mercadoPago.accessToken) {
     throw new Error('Mercado Pago sem access token. Configure em Cobranças.');
@@ -512,8 +566,8 @@ function resolveCheckoutPlan(planId) {
   return { cfg, plan, amount };
 }
 
-export async function createCheckoutForUser({ user, planId, req }) {
-  const { plan, amount } = resolveCheckoutPlan(planId);
+export async function createCheckoutForUser({ user, planId, quantity, req }) {
+  const { plan, amount } = resolveCheckoutPlan(planId, quantity);
   assertPlanCheckoutAllowed(user, plan);
 
   const paymentId = randomUUID();
@@ -524,7 +578,7 @@ export async function createCheckoutForUser({ user, planId, req }) {
     headers: { 'X-Idempotency-Key': paymentId },
     body: {
       transaction_amount: amount,
-      description: plan.kind === 'diario' ? `MonitorWeb — ${plan.label}` : `MonitorWeb — e-mail ${plan.label}`,
+      description: plan.kind === 'monitor' ? `MonitorWeb — e-mail ${plan.label}` : `MonitorWeb — ${plan.label}`,
       payment_method_id: 'pix',
       payer: {
         email: user.email,
@@ -534,6 +588,7 @@ export async function createCheckoutForUser({ user, planId, req }) {
       metadata: {
         user_id: user.id,
         plan_id: plan.id,
+        quantity: plan.quantity || 1,
         payment_id: paymentId,
         method: 'pix',
       },
@@ -546,17 +601,20 @@ export async function createCheckoutForUser({ user, planId, req }) {
     userId: user.id,
     planId: plan.id,
     kind: plan.kind || 'monitor',
+    quantity: plan.quantity || 1,
     amount,
     days: Number(plan.days),
     maxMonitors: Number(plan.maxMonitors) || PAID_DEFAULT_MAX_MONITORS,
     method: 'pix',
-    status: mpPayment.status === 'approved' ? 'approved' : 'pending',
+    // Fica pendente até activatePayment liberar (senão o pagamento aprovado na hora nunca ativa).
+    status: 'pending',
+    mpStatus: mpPayment.status || null,
     mpPreferenceId: null,
     mpPaymentId: mpPayment.id != null ? String(mpPayment.id) : null,
     initPoint: tx.ticket_url || null,
     qrCode: tx.qr_code || null,
     createdAt: new Date().toISOString(),
-    paidAt: mpPayment.status === 'approved' ? new Date().toISOString() : null,
+    paidAt: null,
   };
   const list = readPayments();
   list.push(record);
@@ -590,8 +648,8 @@ export async function createCheckoutForUser({ user, planId, req }) {
 }
 
 /** Create in-page credit/debit card payment from Card Payment Brick token. */
-export async function createCardPaymentForUser({ user, planId, cardFormData, req }) {
-  const { plan, amount } = resolveCheckoutPlan(planId);
+export async function createCardPaymentForUser({ user, planId, quantity, cardFormData, req }) {
+  const { plan, amount } = resolveCheckoutPlan(planId, quantity);
   assertPlanCheckoutAllowed(user, plan);
 
   const token = String(cardFormData?.token || '').trim();
@@ -644,17 +702,19 @@ export async function createCardPaymentForUser({ user, planId, cardFormData, req
     userId: user.id,
     planId: plan.id,
     kind: plan.kind || 'monitor',
+    quantity: plan.quantity || 1,
     amount,
     days: Number(plan.days),
     maxMonitors: Number(plan.maxMonitors) || PAID_DEFAULT_MAX_MONITORS,
     method: 'card',
-    status: mpPayment.status === 'approved' ? 'approved' : mpPayment.status || 'pending',
+    status: mpPayment.status === 'approved' ? 'pending' : mpPayment.status || 'pending',
+    mpStatus: mpPayment.status || null,
     mpPreferenceId: null,
     mpPaymentId: mpPayment.id != null ? String(mpPayment.id) : null,
     initPoint: null,
     qrCode: null,
     createdAt: new Date().toISOString(),
-    paidAt: mpPayment.status === 'approved' ? new Date().toISOString() : null,
+    paidAt: null,
     statusDetail: mpPayment.status_detail || null,
   };
   const list = readPayments();
@@ -762,8 +822,14 @@ export async function activatePayment({ paymentRecord, mpPayment, updateUser, fi
 
   const cfg = getBillingConfig();
   const plan = (cfg.plans || []).find((p) => p.id === paymentRecord.planId);
-  const isDiario = plan?.kind === 'diario' || paymentRecord.kind === 'diario';
-  if (isDiario) return activateDiarioPayment({ paymentRecord, mpPayment, updateUser, current, plan, days });
+  const kind = paymentRecord.kind || plan?.kind || 'monitor';
+  if (kind === 'diario-extra') return activateDiarioExtra({ paymentRecord, mpPayment, updateUser, current });
+  if (kind === 'diario') return activateDiarioPayment({ paymentRecord, mpPayment, updateUser, current, plan, days });
+  // combo = monitoramento + Diário no mesmo prazo
+  const diarioPatch =
+    kind === 'combo'
+      ? { diarioPaidUntil: extendIso(current?.diarioPaidUntil, days), diarioPlanId: paymentRecord.planId }
+      : {};
   const planMax = plan?.maxMonitors || paymentRecord.maxMonitors || PAID_DEFAULT_MAX_MONITORS;
   const nextMax = Math.max(Number(current?.maxMonitors) || 0, Number(planMax) || PAID_DEFAULT_MAX_MONITORS);
 
@@ -778,6 +844,7 @@ export async function activatePayment({ paymentRecord, mpPayment, updateUser, fi
     billingExpiryWarn5dFor: null,
     billingExpiryWarn3dFor: null,
     billingExpiryWarn1dFor: null,
+    ...diarioPatch,
   });
 
   const list = readPayments();
@@ -824,6 +891,31 @@ function markPaymentApproved(paymentRecord, mpPayment) {
   };
   writePayments(list);
   return { record: list[idx], receiptAlreadySent };
+}
+
+function extendIso(currentIso, days) {
+  const now = Date.now();
+  const existing = currentIso ? Date.parse(currentIso) : 0;
+  const base = existing > now ? existing : now;
+  return new Date(base + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+/** Buscas avulsas do Diário: soma créditos (cada um vale uma busca além da cota diária). */
+function activateDiarioExtra({ paymentRecord, mpPayment, updateUser, current }) {
+  const prev = readPayments().find((p) => p.id === paymentRecord.id);
+  if (prev?.status === 'approved' && prev?.creditsGranted) return updateUser(paymentRecord.userId, {});
+  const qty = Math.max(1, Number(paymentRecord.quantity) || 1);
+  const updated = updateUser(paymentRecord.userId, {
+    diarioCredits: Math.max(0, Number(current?.diarioCredits) || 0) + qty,
+  });
+  markPaymentApproved(paymentRecord, mpPayment);
+  const all = readPayments();
+  const i = all.findIndex((p) => p.id === paymentRecord.id);
+  if (i >= 0) {
+    all[i] = { ...all[i], creditsGranted: qty };
+    writePayments(all);
+  }
+  return updated;
 }
 
 /** Diário Oficial pago: soma dias ao acesso do Diário, sem mexer na assinatura de monitoramento. */
@@ -874,7 +966,7 @@ async function sendPaymentReceipt({ user, plan, paymentRecord, expiresAt, mpPaym
     paymentId: paymentRecord.id,
     mpPaymentId: mpPayment?.id != null ? String(mpPayment.id) : paymentRecord.mpPaymentId,
     paidAt: paymentRecord.paidAt || new Date().toISOString(),
-    appUrl: `${appBaseUrl(null)}/${plan?.kind === 'diario' ? '#diario' : '#billing'}`,
+    appUrl: `${appBaseUrl(null)}/${planIncludesDiario(plan) ? '#diario' : '#billing'}`,
   });
 
   const list = readPayments();
@@ -1040,7 +1132,7 @@ billingRouter.post('/checkout', async (req, res) => {
     const user = auth.findUserByIdPublic(req.user.id);
     if (!user) return res.status(401).json({ error: 'Não autenticado' });
     const planId = String(req.body?.planId || '');
-    const result = await createCheckoutForUser({ user, planId, req });
+    const result = await createCheckoutForUser({ user, planId, quantity: req.body?.quantity, req });
     if (result.status === 'approved' && result.mpPaymentId) {
       await applyApprovedMpPayment(await fetchMpPayment(result.mpPaymentId), {
         updateUser: (id, patch) => auth.updateUserRecordPublic(id, patch),
@@ -1062,7 +1154,7 @@ billingRouter.post('/checkout/card', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Não autenticado' });
     const planId = String(req.body?.planId || '');
     const cardFormData = req.body?.cardFormData || req.body || {};
-    const result = await createCardPaymentForUser({ user, planId, cardFormData, req });
+    const result = await createCardPaymentForUser({ user, planId, quantity: req.body?.quantity, cardFormData, req });
     if (result.approved && result.mpPaymentId) {
       const applied = await applyApprovedMpPayment(await fetchMpPayment(result.mpPaymentId), {
         updateUser: (id, patch) => auth.updateUserRecordPublic(id, patch),

@@ -135,7 +135,12 @@ async function api(path, options = {}) {
     err.code = 'PAYMENT_REQUIRED';
     throw err;
   }
-  if (!res.ok) throw new Error(data.error || `Erro ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Erro ${res.status}`);
+    err.code = data.code;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -401,7 +406,7 @@ function applyAccountUser(user) {
     if (els.quotaHint && user.maxMonitors != null && user.monitorCount != null) {
       syncQuotaUi({ used: user.monitorCount, maxMonitors: user.maxMonitors });
     }
-    if (currentView === 'billing') renderPlans([...cachedPlans, ...cachedDiarioPlans]);
+    if (currentView === 'billing') renderPlans(cachedPlans);
   }
 
   if (currentView === 'admin' && currentUser?.role === 'admin') {
@@ -410,6 +415,7 @@ function applyAccountUser(user) {
 }
 
 async function refreshSessionUi() {
+  window.dispatchEvent(new CustomEvent('mw:diario-refresh'));
   try {
     const me = await api('/auth/me');
     const hadDiario = Boolean(currentUser?.diarioAccess);
@@ -1162,12 +1168,23 @@ function renderAdminDetail(u) {
                   ? `<p class="hint">Plano do Diário venceu em ${escapeHtml(formatDate(u.diarioPaidUntil))}.</p>`
                   : ''
             }
+            ${
+              isAdmin
+                ? ''
+                : `<div class="adm-grid">
+              <label class="adm-field">Buscas adicionais (créditos)
+                <input type="number" min="0" max="1000" class="diario-credits" value="${Number(u.diarioCredits) || 0}" />
+                <small>Cada crédito vale uma busca além das incluídas no dia.</small>
+              </label>
+            </div>
+            <div class="ba-savebar"><button type="button" class="btn small" data-action="save-diario-credits">Salvar créditos</button></div>`
+            }
             <label class="adm-switch">
               <input type="checkbox" class="diario-allowed" ${u.diarioAllowed || isAdmin ? 'checked' : ''} ${isAdmin ? 'disabled' : ''} />
               <span><strong>Diário Oficial</strong><small>${
                 isAdmin
                   ? 'O administrador sempre tem acesso.'
-                  : 'Liberação manual, sem pagamento (salva na hora). Quem paga o plano do Diário é liberado automaticamente.'
+                  : 'Liberação manual, sem pagamento e sem limite de buscas (salva na hora). Quem paga o plano do Diário é liberado automaticamente.'
               }</small></span>
             </label>`
           )}
@@ -1941,6 +1958,12 @@ els.usersList?.addEventListener('click', async (e) => {
       if (data.user) applyAccountUser(data.user);
       adminFlash(`Assinatura de ${user.email} atualizada.`);
     }
+    if (action === 'save-diario-credits') {
+      const diarioCredits = Number(card.querySelector('.diario-credits')?.value) || 0;
+      const data = await api(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ diarioCredits }) });
+      if (data.user) applyAccountUser(data.user);
+      adminFlash(`Créditos do Diário de ${user.email}: ${diarioCredits}.`);
+    }
     if (action === 'extend-30' || action === 'extend-15' || action === 'extend-1') {
       const days = Number(action.split('-')[1]);
       const data = await api(`/admin/users/${id}`, {
@@ -2051,21 +2074,28 @@ function renderDiarioOffer() {
       const perDay = days ? Number(p.price) / days : 0;
       const features = Array.isArray(p.features) ? p.features : [];
       return `
-    <article class="card do-plan">
-      <h4>${escapeHtml(p.label)}</h4>
+    <article class="card do-plan${p.kind === 'combo' ? ' is-combo' : ''}">
+      <h4>${escapeHtml(p.label)}${p.kind === 'combo' ? '<span class="plan-kind-tag is-combo">+ Monitoramento</span>' : ''}</h4>
       <p class="do-price">${escapeHtml(brl(p.price))}<span> / ${days === 1 ? '1 dia' : `${days} dias`}</span></p>
       ${perDay ? `<p class="hint">≈ ${escapeHtml(brl(perDay))} por dia</p>` : ''}
       <ul>${features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
-      <button type="button" class="btn primary" data-action="checkout" data-plan-id="${escapeHtml(p.id)}">Assinar o Diário</button>
+      <button type="button" class="btn primary" data-action="checkout" data-plan-id="${escapeHtml(p.id)}">${
+        p.kind === 'combo' ? 'Assinar o combo' : 'Assinar o Diário'
+      }</button>
     </article>`;
     })
     .join('');
 }
 
+const PLAN_KIND_LABEL = { monitor: 'Monitoramento', diario: 'Diário Oficial', combo: 'Monitoramento + Diário' };
+const planHasDiario = (p) => p?.kind === 'diario' || p?.kind === 'combo';
+const planHasMonitor = (p) => !p?.kind || p.kind === 'monitor' || p.kind === 'combo';
+
 function renderPlans(plans) {
   const all = plans || [];
-  cachedDiarioPlans = all.filter((p) => p.kind === 'diario');
-  cachedPlans = all.filter((p) => p.kind !== 'diario');
+  // Planos mostra todos os tipos; a página do Diário mostra os que incluem o Diário.
+  cachedPlans = all;
+  cachedDiarioPlans = all.filter(planHasDiario);
   renderDiarioOffer();
   if (!els.plansGrid) return;
   if (!cachedPlans.length) {
@@ -2080,21 +2110,32 @@ function renderPlans(plans) {
 
   const rows = cachedPlans
     .map((p) => {
-      const isActive = Boolean(activePlanId && p.id === activePlanId);
+      const isActive = Boolean(activePlanId && planHasMonitor(p) && p.id === activePlanId);
       const maxSites = Number(p.maxMonitors) || 100;
       const features = Array.isArray(p.features) && p.features.length
         ? p.features
         : ['Alertas por e-mail', `Até ${maxSites} sites`];
       const checkoutLocked = isActive;
       const featureLine = features.map((f) => escapeHtml(f)).join(' · ');
+      const diarioUntil = currentUser?.diarioPaid ? currentUser?.diarioPaidUntil : null;
       const hint = isActive
         ? `Vigente${billing.expiresAt ? ` até ${formatDate(billing.expiresAt)}` : ''}`
-        : `Trial até ${cachedTrialMaxMonitors} sites`;
+        : p.kind === 'diario'
+          ? diarioUntil
+            ? `Diário liberado até ${formatDate(diarioUntil)} · pagar soma dias`
+            : 'Acesso ao Diário Oficial'
+          : p.kind === 'combo'
+            ? 'Monitoramento e Diário no mesmo plano'
+            : `Trial até ${cachedTrialMaxMonitors} sites`;
+      const kindTag =
+        p.kind && p.kind !== 'monitor'
+          ? `<span class="plan-kind-tag${p.kind === 'combo' ? ' is-combo' : ''}">${escapeHtml(PLAN_KIND_LABEL[p.kind] || p.kind)}</span>`
+          : '';
       return `
     <tr class="plan-row${isActive ? ' is-active' : ''}" data-plan-id="${escapeHtml(p.id)}">
       <td class="plan-cell plan-cell-name">
         <div class="plan-name-wrap">
-          <strong>${escapeHtml(p.label)}</strong>
+          <strong>${escapeHtml(p.label)}</strong>${kindTag}
           ${isActive ? `<span class="plan-seal" title="Assinatura vigente">Ativo</span>` : ''}
         </div>
         <p class="plan-mini-hint">${hint}</p>
@@ -2250,6 +2291,7 @@ async function mountCardBrick() {
               method: 'POST',
               body: JSON.stringify({
                 planId: pendingPayPlan.id,
+                quantity: pendingPayPlan.quantity || 1,
                 cardFormData,
               }),
             });
@@ -2332,17 +2374,24 @@ function fillPayOperation(plan) {
   if (els.pixSummary) {
     els.pixSummary.textContent = `R$ ${amount.toFixed(2).replace('.', ',')}`;
   }
-  const isDiario = plan?.kind === 'diario';
+  const isDiario = plan?.kind === 'diario' || plan?.kind === 'combo' || plan?.kind === 'diario-extra';
   if (els.payOpDesc) {
-    els.payOpDesc.textContent = isDiario
+    els.payOpDesc.textContent = plan?.kind === 'diario-extra'
+      ? 'Buscas adicionais do Diário Oficial: cada uma vale uma análise além das incluídas no dia. Os créditos entram na hora em que o pagamento é confirmado.'
+      : plan?.kind === 'combo'
+        ? 'Você está assinando o monitoramento de sites e o Diário Oficial no mesmo plano. Tudo é liberado automaticamente após a confirmação.'
+        : isDiario
       ? 'Você está assinando o Diário Oficial no MonitorWeb: leitura diária do DOERJ, busca por palavras-chave e resumo por e-mail. O acesso é liberado automaticamente após a confirmação.'
       : 'Você está pagando a liberação deste plano no MonitorWeb: alertas por e-mail e limite ampliado de sites pelo período contratado.';
   }
   if (els.payOpDetails && isDiario) {
     const rows = [
-      ['Produto', /di[aá]rio/i.test(label) ? label : `Diário Oficial · ${label}`],
+      ['Produto', /di[aá]rio/i.test(label) ? label : `${PLAN_KIND_LABEL[plan.kind] || 'Diário Oficial'} · ${label}`],
       ['Valor', `R$ ${amount.toFixed(2).replace('.', ',')}`],
-      ['Vigência', days === 1 ? '1 dia' : `${days} dias`],
+      plan.kind === 'diario-extra'
+        ? ['Quantidade', `${plan.quantity || 1} busca(s)`]
+        : ['Vigência', days === 1 ? '1 dia' : `${days} dias`],
+      ...(plan.kind === 'combo' ? [['Limite de sites', String(maxSites)]] : []),
       ...(plan.features || []).slice(0, 4).map((f) => ['Inclui', f]),
     ];
     els.payOpDetails.innerHTML = rows
@@ -2412,10 +2461,10 @@ function fillPixPane(payload) {
   startPaymentPoll(payload.payment?.id);
 }
 
-async function startPixCheckout(planId) {
+async function startPixCheckout(planId, quantity = pendingPayPlan?.quantity || 1) {
   const data = await api('/billing/checkout', {
     method: 'POST',
-    body: JSON.stringify({ planId }),
+    body: JSON.stringify({ planId, quantity }),
   });
   if (!data.qrCode && !data.qrCodeBase64) {
     throw new Error('Não foi possível gerar o QR Code Pix. Verifique o Mercado Pago.');
@@ -2483,6 +2532,27 @@ els.plansGrid?.addEventListener('click', async (e) => {
 
 document.querySelectorAll('.pay-method-tab').forEach((tab) => {
   tab.addEventListener('click', () => setPayMethod(tab.dataset.payMethod));
+});
+
+// Compra de buscas adicionais, pedida pela aba Diário (public/diario.js).
+window.addEventListener('mw:buy-diario-extra', async (e) => {
+  const qty = Math.max(1, Number(e.detail?.quantity) || 1);
+  const unit = Number(e.detail?.unitPrice) || 3;
+  const plan = {
+    id: 'diario-extra',
+    kind: 'diario-extra',
+    label: qty === 1 ? 'Busca adicional do Diário' : `${qty} buscas adicionais do Diário`,
+    price: Math.round(unit * qty * 100) / 100,
+    days: 0,
+    quantity: qty,
+    features: [],
+  };
+  openPayDialog(plan);
+  try {
+    await startPixCheckout(plan.id, qty);
+  } catch (err) {
+    if (els.pixWaiting) els.pixWaiting.textContent = err.message;
+  }
 });
 
 document.getElementById('do-plans')?.addEventListener('click', async (e) => {
@@ -2558,6 +2628,7 @@ function renderPlansAdmin(plans) {
         <select class="plan-kind" aria-label="Tipo do plano" title="O que este plano libera">
           <option value="monitor"${p.kind === 'diario' ? '' : ' selected'}>Monitoramento</option>
           <option value="diario"${p.kind === 'diario' ? ' selected' : ''}>Diário Oficial</option>
+          <option value="combo"${p.kind === 'combo' ? ' selected' : ''}>Monitoramento + Diário</option>
         </select>
         <span class="plan-admin-summary">${escapeHtml(planSummaryText(p.days, p.price))}</span>
         <label class="notify-switch billing-toggle plan-admin-active${on ? ' is-on' : ''}" title="Exibir este plano para os clientes">
@@ -2617,7 +2688,9 @@ function collectPlansAdminFromDom() {
   const rows = [...(els.plansAdminList?.querySelectorAll('.plan-admin-row') || [])];
   return rows.map((row, i) => ({
     id: row.querySelector('.plan-id')?.value || `plan-${Date.now()}-${i}`,
-    kind: row.querySelector('.plan-kind')?.value === 'diario' ? 'diario' : 'monitor',
+    kind: ['diario', 'combo'].includes(row.querySelector('.plan-kind')?.value)
+      ? row.querySelector('.plan-kind').value
+      : 'monitor',
     label: row.querySelector('.plan-label')?.value.trim() || '',
     days: Number(row.querySelector('.plan-days')?.value) || 1,
     price: Number(row.querySelector('.plan-price')?.value) || 0,
@@ -2724,6 +2797,10 @@ async function refreshBillingAdmin() {
     els.billingTrialEmails.value = data.raw?.trialEmailDailyLimit ?? 10;
   }
   if (els.billingTrialSites) els.billingTrialSites.value = data.raw?.trialMaxMonitors ?? 5;
+  const daily = document.getElementById('billing-diario-daily');
+  if (daily) daily.value = data.raw?.diarioDailySearches ?? 1;
+  const extra = document.getElementById('billing-diario-extra');
+  if (extra) extra.value = data.raw?.diarioExtraPrice ?? 3;
   cachedAdminPlans = data.raw?.plans || data.config?.allPlans || [];
   renderPlansAdmin(cachedAdminPlans);
   setPlansDirty(false);
@@ -2939,6 +3016,23 @@ els.trialConfigForm?.addEventListener('submit', async (e) => {
       }),
     });
     billingAdminFlash('Padrão do plano trial salvo.');
+    await refreshBillingAdmin();
+  } catch (err) {
+    billingAdminFlash(err.message, true);
+  }
+});
+
+document.getElementById('diario-quota-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/admin/billing', {
+      method: 'PUT',
+      body: JSON.stringify({
+        diarioDailySearches: Number(document.getElementById('billing-diario-daily')?.value),
+        diarioExtraPrice: Number(document.getElementById('billing-diario-extra')?.value),
+      }),
+    });
+    billingAdminFlash('Buscas do Diário salvas.');
     await refreshBillingAdmin();
   } catch (err) {
     billingAdminFlash(err.message, true);
