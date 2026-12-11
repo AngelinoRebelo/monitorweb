@@ -12,7 +12,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { DATA_DIR } from './db.js';
-import { listPublicUsers } from './auth.js';
+import { listPublicUsers, updateUserRecordPublic, findUserByIdPublic } from './auth.js';
+import { getBillingConfig } from './billing.js';
 import { isMailConfigured, sendMail } from './mail.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -180,15 +181,85 @@ function knownOrgs() {
   return readJson(path.join(SHARED, 'orgaos.json'), []);
 }
 
+// ---------------------------------------------------------------- cota de buscas
+// Cada análise (manual, agendada ou reanálise) é uma «busca». O plano dá N buscas por dia
+// (Cobranças → buscas incluídas); além disso, cada busca consome um crédito comprado (R$ 3 cada).
+// Admin e quem foi liberado manualmente no Admin não têm limite.
+
+function quotaFile(uid) {
+  return path.join(userDir(uid), 'quota.json');
+}
+
+function isUnlimited(user) {
+  return Boolean(user && (user.role === 'admin' || user.diarioAllowed === true));
+}
+
+export function quotaFor(user) {
+  const cfg = getBillingConfig();
+  const today = spNow().day;
+  const q = readJson(quotaFile(user.id), {});
+  const used = q.day === today ? Number(q.used) || 0 : 0;
+  const raw = findUserByIdPublic(user.id);
+  return {
+    limited: !isUnlimited(user),
+    included: cfg.diarioDailySearches,
+    usedToday: used,
+    remainingToday: Math.max(0, cfg.diarioDailySearches - used),
+    credits: Math.max(0, Number(raw?.diarioCredits) || 0),
+    extraPrice: cfg.diarioExtraPrice,
+  };
+}
+
+class QuotaError extends Error {
+  constructor(quota) {
+    super(
+      (quota.included === 1
+        ? 'Você já usou a busca incluída de hoje. '
+        : `Você já usou as ${quota.included} buscas incluídas de hoje. `) +
+        `Compre uma busca adicional por R$ ${quota.extraPrice.toFixed(2).replace('.', ',')} para continuar.`
+    );
+    this.code = 'DIARIO_EXTRA_REQUIRED';
+    this.quota = quota;
+  }
+}
+
+/** Reserva uma busca: devolve como foi paga ('free' | 'included' | 'credit') ou lança QuotaError. */
+function chargeSearch(user, { allowCredit = true } = {}) {
+  if (isUnlimited(user)) return 'free';
+  const quota = quotaFor(user);
+  const today = spNow().day;
+  if (quota.remainingToday > 0) {
+    writeJson(quotaFile(user.id), { day: today, used: quota.usedToday + 1 });
+    return 'included';
+  }
+  if (allowCredit && quota.credits > 0) {
+    updateUserRecordPublic(user.id, { diarioCredits: quota.credits - 1 });
+    writeJson(quotaFile(user.id), { day: today, used: quota.usedToday + 1 });
+    return 'credit';
+  }
+  throw new QuotaError(quota);
+}
+
+/** Devolve a busca quando a análise não chegou a acontecer (erro, cancelada, sem edição). */
+function refundSearch(uid, charge) {
+  if (!charge || charge === 'free') return;
+  const q = readJson(quotaFile(uid), {});
+  if (q.day === spNow().day && Number(q.used) > 0) writeJson(quotaFile(uid), { day: q.day, used: Number(q.used) - 1 });
+  if (charge === 'credit') {
+    const raw = findUserByIdPublic(uid);
+    updateUserRecordPublic(uid, { diarioCredits: Math.max(0, Number(raw?.diarioCredits) || 0) + 1 });
+  }
+}
+
 // ---------------------------------------------------------------- fila
 
 const queue = [];
 let busy = null; // { uid, day, child, canceled }
 
-function enqueue(uid, day, { send = false, reanalyze = false } = {}) {
+function enqueue(uid, day, { send = false, reanalyze = false, charge = null } = {}) {
   const ed = getEdition(uid, day);
   if (ed && ['queued', 'running'].includes(ed.status)) throw new Error('Esta edição já está sendo processada.');
-  const opts = { send: Boolean(send), reanalyze: Boolean(reanalyze) };
+  const opts = { send: Boolean(send), reanalyze: Boolean(reanalyze), charge };
   queue.push({ uid, day, opts });
   const out = updateEdition(uid, day, { status: 'queued', stage: 'Na fila', progress: 0, error: null, opts });
   setImmediate(pump);
@@ -200,6 +271,7 @@ function cancel(uid) {
   for (let i = queue.length - 1; i >= 0; i -= 1) {
     if (queue[i].uid === uid) {
       updateEdition(uid, queue[i].day, { status: 'error', error: 'Cancelado.', stage: '' });
+      refundSearch(uid, queue[i].opts?.charge);
       queue.splice(i, 1);
       n += 1;
     }
@@ -296,14 +368,17 @@ async function runJob(job) {
   const res = await runEngine(job);
   if (job.canceled) {
     updateEdition(uid, day, { status: 'error', error: 'Cancelado.', stage: '' });
+    refundSearch(uid, opts.charge);
     return;
   }
   if (res.none) {
     updateEdition(uid, day, { status: 'none', stage: 'Sem edição publicada neste dia', progress: 1 });
+    refundSearch(uid, opts.charge);
     return;
   }
   if (res.error) {
     updateEdition(uid, day, { status: 'error', error: res.error });
+    refundSearch(uid, opts.charge);
     return;
   }
   const r = res.done;
@@ -422,10 +497,17 @@ function schedulerTick() {
     if (ed && ['done', 'running', 'queued'].includes(ed.status)) continue;
     if (ed && Date.now() - Date.parse(ed.updatedAt || 0) < 30 * 60 * 1000) continue; // tenta de novo a cada 30 min
     if (ed && now.hour >= 16) continue; // desiste do dia
+    // A busca agendada usa a cota do dia; não gasta crédito comprado sem o usuário pedir.
+    let charge;
     try {
-      enqueue(user.id, now.day, { send: true });
+      charge = chargeSearch(user, { allowCredit: false });
     } catch {
-      /* já na fila */
+      continue;
+    }
+    try {
+      enqueue(user.id, now.day, { send: true, charge });
+    } catch {
+      refundSearch(user.id, charge);
     }
   }
 }
@@ -442,7 +524,7 @@ export function startDiario() {
     for (const day of days) {
       const ed = getEdition(uid, day);
       if (ed && ['running', 'queued'].includes(ed.status)) {
-        queue.push({ uid, day, opts: { send: Boolean(ed.opts?.send), reanalyze: false } });
+        queue.push({ uid, day, opts: { send: Boolean(ed.opts?.send), reanalyze: false, charge: ed.opts?.charge || null } });
         updateEdition(uid, day, { status: 'queued', stage: 'Retomando após reinício do servidor' });
       }
     }
@@ -488,6 +570,7 @@ diarioRouter.get('/', (req, res) => {
     mail: isMailConfigured(),
     accountEmail: req.user.email,
     queue: queue.length + (busy ? 1 : 0),
+    quota: quotaFor(req.user),
   });
 });
 
@@ -504,10 +587,21 @@ diarioRouter.post('/run', (req, res) => {
   if (!DAY_RE.test(day) || Number.isNaN(Date.parse(day))) return res.status(400).json({ error: 'Data inválida.' });
   if (day > spNow().day) return res.status(400).json({ error: 'Essa data ainda não chegou.' });
   if (day < '2010-01-01') return res.status(400).json({ error: 'Data muito antiga.' });
+  const cur = getEdition(req.user.id, day);
+  if (cur && ['queued', 'running'].includes(cur.status)) {
+    return res.status(400).json({ error: 'Esta edição já está sendo processada.' });
+  }
+  let charge;
   try {
-    const ed = enqueue(req.user.id, day, { send: req.body?.send, reanalyze: req.body?.reanalyze });
-    res.json({ edition: ed });
+    charge = chargeSearch(req.user);
   } catch (err) {
+    return res.status(402).json({ error: err.message, code: err.code, quota: err.quota });
+  }
+  try {
+    const ed = enqueue(req.user.id, day, { send: req.body?.send, reanalyze: req.body?.reanalyze, charge });
+    res.json({ edition: ed, quota: quotaFor(req.user) });
+  } catch (err) {
+    refundSearch(req.user.id, charge);
     res.status(400).json({ error: err.message });
   }
 });

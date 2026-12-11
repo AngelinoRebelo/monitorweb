@@ -189,6 +189,7 @@ function normalizeUser(user, { isFirst = false } = {}) {
     diarioAllowed: user.diarioAllowed === true,
     diarioPaidUntil: user.diarioPaidUntil || null,
     diarioPlanId: user.diarioPlanId || null,
+    diarioCredits: Math.max(0, Number(user.diarioCredits) || 0),
     emailNotifyStatus: status,
     emailNotifyDailyLimit: dailyLimit,
     emailNotifySentDate: user.emailNotifySentDate || null,
@@ -274,6 +275,7 @@ function publicUser(user) {
     diarioAllowed: user.diarioAllowed === true,
     diarioPaidUntil: user.diarioPaidUntil || null,
     diarioPlanId: user.diarioPlanId || null,
+    diarioCredits: Math.max(0, Number(user.diarioCredits) || 0),
     diarioPaid: diarioPaidActive(user),
     // Admin sempre; Diário pago vale sozinho; liberação manual do admin segue a conta ativa.
     diarioAccess:
@@ -859,6 +861,9 @@ adminRouter.patch('/users/:id', (req, res) => {
     }
   }
   if (req.body?.diarioAllowed != null) patch.diarioAllowed = Boolean(req.body.diarioAllowed);
+  if (req.body?.diarioCredits != null) {
+    patch.diarioCredits = Math.max(0, Math.min(1000, Math.floor(Number(req.body.diarioCredits) || 0)));
+  }
   if (req.body?.emailNotifyDailyLimit != null) {
     patch.emailNotifyDailyLimit = Math.max(
       0,
@@ -989,6 +994,8 @@ adminRouter.get('/billing', async (_req, res) => {
       trialMaxMonitors: cfg.trialMaxMonitors,
       trialEmailDailyLimit: cfg.trialEmailDailyLimit,
       plans: cfg.plans,
+      diarioDailySearches: cfg.diarioDailySearches,
+      diarioExtraPrice: cfg.diarioExtraPrice,
       mercadoPago: {
         accessToken: cfg.mercadoPago.accessToken ? '••••' + cfg.mercadoPago.accessToken.slice(-6) : '',
         publicKey: cfg.mercadoPago.publicKey || '',
@@ -1015,6 +1022,8 @@ adminRouter.put('/billing', async (req, res) => {
     patch.trialEmailDailyLimit = req.body.trialEmailDailyLimit;
   }
   if (Array.isArray(req.body?.plans)) patch.plans = req.body.plans;
+  if (req.body?.diarioExtraPrice != null) patch.diarioExtraPrice = req.body.diarioExtraPrice;
+  if (req.body?.diarioDailySearches != null) patch.diarioDailySearches = req.body.diarioDailySearches;
   if (req.body?.mercadoPago) {
     patch.mercadoPago = { ...req.body.mercadoPago };
     // Keep previous secrets when masked / empty placeholders are sent
