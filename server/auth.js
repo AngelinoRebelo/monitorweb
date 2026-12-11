@@ -185,7 +185,10 @@ function normalizeUser(user, { isFirst = false } = {}) {
       return DEFAULT_USER_MIN_INTERVAL_SECONDS;
     })(),
     emailNotifyAllowed: user.emailNotifyAllowed === true,
+    emailNotifyBlocked: user.emailNotifyBlocked === true,
     diarioAllowed: user.diarioAllowed === true,
+    diarioPaidUntil: user.diarioPaidUntil || null,
+    diarioPlanId: user.diarioPlanId || null,
     emailNotifyStatus: status,
     emailNotifyDailyLimit: dailyLimit,
     emailNotifySentDate: user.emailNotifySentDate || null,
@@ -256,6 +259,7 @@ function publicUser(user) {
     monitorCount: countMonitorsByUser(user.id),
     // Persist admin "liberar e-mail" flag for trial users (not only paid plans).
     emailNotifyAllowed: emailOk,
+    emailNotifyBlocked: user.emailNotifyBlocked === true,
     emailNotifyStatus: emailOk ? user.emailNotifyStatus || 'off' : 'off',
     emailNotifyDailyLimit: getEffectiveEmailDailyLimit(user),
     emailNotifySentToday: sentToday,
@@ -268,10 +272,20 @@ function publicUser(user) {
     accessRestricted: !accessOk,
     // Diário Oficial: fechado por padrão; o admin sempre tem e libera para quem quiser
     diarioAllowed: user.diarioAllowed === true,
-    diarioAccess: user.role === 'admin' || user.diarioAllowed === true,
+    diarioPaidUntil: user.diarioPaidUntil || null,
+    diarioPlanId: user.diarioPlanId || null,
+    diarioPaid: diarioPaidActive(user),
+    // Admin sempre; Diário pago vale sozinho; liberação manual do admin segue a conta ativa.
+    diarioAccess:
+      user.role === 'admin' || diarioPaidActive(user) || (user.diarioAllowed === true && accessOk),
     resetPending: Boolean(user.resetTokenHash && user.resetExpires && Date.parse(user.resetExpires) > Date.now()),
     resetRequestedAt: user.resetRequestedAt || null,
   };
+}
+
+function diarioPaidActive(user) {
+  const t = user?.diarioPaidUntil ? Date.parse(user.diarioPaidUntil) : 0;
+  return Number.isFinite(t) && t > Date.now();
 }
 
 function findUserById(id) {
@@ -838,6 +852,8 @@ adminRouter.patch('/users/:id', (req, res) => {
   }
   if (req.body?.emailNotifyAllowed != null) {
     patch.emailNotifyAllowed = Boolean(req.body.emailNotifyAllowed);
+    // Desmarcar no admin bloqueia de fato (inclusive plano pago); marcar remove o bloqueio.
+    patch.emailNotifyBlocked = !patch.emailNotifyAllowed;
     if (!patch.emailNotifyAllowed) {
       patch.emailNotifyStatus = 'off';
     }
