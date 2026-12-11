@@ -48,7 +48,7 @@ Detalhes, keystore e publicação: [`mobile/README.md`](mobile/README.md).
 
 ## Fly.io (produção)
 
-O app roda no Fly.io, região **São Paulo (`gru`)**, app `monitorweb-br` → https://monitorweb-br.fly.dev
+O app roda no Fly.io, região **São Paulo (`gru`)**, app `monitorweb-br` → https://monitorweb.online (domínio na Locaweb; o antigo https://monitorweb-br.fly.dev redireciona para ele)
 
 - Configuração em [`fly.toml`](fly.toml): uma máquina sempre ligada (o agendador e o SSE precisam disso), 1 GB de RAM, health check em `/api/health`
 - Volume `monitorweb_data` montado em `/data` (banco JSON, diário, pagamentos), com snapshots diários

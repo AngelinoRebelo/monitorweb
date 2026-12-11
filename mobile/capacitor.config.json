@@ -11,7 +11,7 @@
     "backgroundColor": "#0b1c16"
   },
   "server": {
-    "url": "https://monitorweb-br.fly.dev",
+    "url": "https://monitorweb.online",
     "cleartext": false,
     "androidScheme": "https"
   },
