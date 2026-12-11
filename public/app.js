@@ -57,7 +57,6 @@ const els = {
   plansAdminForm: $('#plans-admin-form'),
   plansAdminList: $('#plans-admin-list'),
   btnAddPlan: $('#btn-add-plan'),
-  billingUsersList: $('#billing-users-list'),
   billingPaymentsList: $('#billing-payments-list'),
   diffDialog: $('#diff-dialog'),
   diffTitle: $('#diff-title'),
@@ -106,8 +105,6 @@ let cachedTrialMaxMonitors = 5;
 let cachedBillingUsers = [];
 const expandedIds = new Set();
 const expandedDashIds = new Set();
-const expandedAdminUserIds = new Set();
-const expandedBillingUserIds = new Set();
 let monitorFilter = 'all'; // 'all' | 'favorites'
 
 const VIEW_TITLES = {
@@ -957,110 +954,277 @@ function adminFlash(message, isError = false) {
   els.adminFlash.classList.toggle('warn-text', isError);
 }
 
+const ADM_TABS = [
+  ['assinatura', 'Assinatura'],
+  ['limites', 'Limites'],
+  ['email', 'E-mail'],
+  ['acessos', 'Acessos'],
+  ['sites', 'Sites'],
+  ['conta', 'Conta'],
+];
+let selectedAdminUserId = null;
+let adminUserTab = (() => {
+  try {
+    return localStorage.getItem('mw-admin-tab') || 'assinatura';
+  } catch {
+    return 'assinatura';
+  }
+})();
+let adminFilter = 'all';
+let adminPlanLabels = {};
+
+const BILLING_STATUS_LABEL = {
+  active: 'Ativa',
+  trial: 'Período de teste',
+  expired: 'Expirada',
+  inactive: 'Cobrança desligada',
+};
+
+function userBillingSummary(u) {
+  const b = u.billing || {};
+  const permanent = u.billingPermanent === true || b.permanent === true;
+  const plan = permanent
+    ? 'Permanente'
+    : b.source === 'trial' || b.status === 'trial'
+      ? 'Teste grátis'
+      : adminPlanLabels[b.planId || u.billingPlanId] || b.planId || u.billingPlanId || '—';
+  const until = permanent ? 'sem vencimento' : b.expiresAt ? `até ${formatDate(b.expiresAt)}` : '—';
+  return { b, permanent, plan, until, ok: Boolean(b.entitled) };
+}
+
+function userHasPending(u) {
+  return u.resetPending || u.emailNotifyStatus === 'pending';
+}
+
+function filteredAdminUsers() {
+  const q = String(document.getElementById('adm-search')?.value || '').trim().toLowerCase();
+  return cachedUsers.filter((u) => {
+    const ok = Boolean(u.billing?.entitled);
+    if (adminFilter === 'ok' && !ok) return false;
+    if (adminFilter === 'blocked' && ok) return false;
+    if (adminFilter === 'pending' && !userHasPending(u)) return false;
+    return !q || String(u.email || '').toLowerCase().includes(q);
+  });
+}
+
+function renderAdminKpis() {
+  const host = document.getElementById('adm-kpis');
+  if (!host) return;
+  const total = cachedUsers.length;
+  const ok = cachedUsers.filter((u) => u.billing?.entitled).length;
+  const trial = cachedUsers.filter((u) => u.billing?.status === 'trial').length;
+  const pend = cachedUsers.filter(userHasPending).length;
+  const kpi = (label, value, note = '', tone = '') =>
+    `<div class="ba-kpi${tone ? ` is-${tone}` : ''}"><span class="ba-kpi-label">${label}</span><strong>${value}</strong>${
+      note ? `<span class="ba-kpi-note">${note}</span>` : ''
+    }</div>`;
+  host.innerHTML = [
+    kpi('Usuários', String(total), `${cachedUsers.filter((u) => u.active).length} contas ativas`),
+    kpi('Assinaturas liberadas', String(ok), `${total - ok} bloqueada(s)`, ok ? 'ok' : ''),
+    kpi('Em teste grátis', String(trial), 'período de teste'),
+    kpi('Pendências', String(pend), pend ? 'e-mail ou senha aguardando' : 'nada aguardando', pend ? 'warn' : ''),
+  ].join('');
+}
+
+function renderAdminDetail(u) {
+  const { b, permanent, plan, until, ok } = userBillingSummary(u);
+  const emailStatus = u.emailNotifyStatus || 'off';
+  const sitesUsed = Number(u.monitorCount) || 0;
+  const sitesMax = Number(u.maxMonitors) || 0;
+  const mailUsed = Number(u.emailNotifySentToday) || 0;
+  const mailMax = Number(u.emailNotifyDailyLimit ?? 10);
+  const isAdmin = u.role === 'admin';
+  const tab = ADM_TABS.some(([k]) => k === adminUserTab) ? adminUserTab : 'assinatura';
+  const panel = (key, html) =>
+    `<div class="adm-pane" data-adm-pane="${key}" role="tabpanel"${key === tab ? '' : ' hidden'}>${html}</div>`;
+  const badge = (key) =>
+    key === 'email' && emailStatus === 'pending'
+      ? '<span class="ba-dot is-warn" title="Pedido aguardando"></span>'
+      : key === 'conta' && u.resetPending
+        ? '<span class="ba-dot is-warn" title="Recuperação pendente"></span>'
+        : key === 'sites'
+          ? `<span class="ba-count">${sitesUsed}</span>`
+          : '';
+  return `
+    <article class="card user-card adm-detail" data-id="${escapeHtml(u.id)}">
+      <header class="adm-detail-head">
+        <div class="adm-detail-id">
+          <h3 title="${escapeHtml(u.email)}">${escapeHtml(u.email)}</h3>
+          <p class="meta">${isAdmin ? 'Administrador' : 'Usuário'} · desde ${formatDate(u.createdAt)}</p>
+        </div>
+        <div class="adm-badges">
+          <span class="status ${u.active ? 'ok' : 'error'}">${u.active ? 'conta ativa' : 'conta desativada'}</span>
+          <span class="status ${ok ? 'ok' : 'error'}">${ok ? 'liberado' : 'bloqueado'}</span>
+        </div>
+      </header>
+      <div class="adm-stats">
+        <div><span>Plano</span><strong>${escapeHtml(plan)}</strong><em>${escapeHtml(until)}</em></div>
+        <div><span>Sites</span><strong>${sitesUsed} / ${sitesMax}</strong><em>intervalo mín. ${Number(u.minIntervalSeconds) || 30}s</em></div>
+        <div><span>E-mails hoje</span><strong>${mailUsed} / ${mailMax}</strong><em>${escapeHtml(emailNotifyLabel(emailStatus))}</em></div>
+      </div>
+      <div class="adm-body">
+        <nav class="adm-tabs" role="tablist" aria-label="Controles do usuário" aria-orientation="vertical">
+          ${ADM_TABS.map(
+            ([k, label]) =>
+              `<button type="button" role="tab" class="adm-tab${k === tab ? ' is-active' : ''}" data-adm-tab="${k}" aria-selected="${k === tab}">${label}${badge(k)}</button>`
+          ).join('')}
+        </nav>
+        <div class="adm-panes">
+          ${panel(
+            'assinatura',
+            `<h4>Assinatura</h4>
+            <p class="hint">Status atual: <strong>${escapeHtml(BILLING_STATUS_LABEL[b.status] || b.status || '—')}</strong> · ${escapeHtml(plan)} · ${escapeHtml(until)}</p>
+            <label class="adm-switch">
+              <input type="checkbox" class="billing-active" ${u.billingActive !== false ? 'checked' : ''} />
+              <span><strong>Cobrança ativa</strong><small>Desligada, o usuário perde o acesso pago e o teste.</small></span>
+            </label>
+            <label class="adm-switch">
+              <input type="checkbox" class="billing-permanent" data-action="toggle-permanent" ${permanent ? 'checked' : ''} />
+              <span><strong>Ativar permanentemente</strong><small>Sem vencimento de plano (salva na hora).</small></span>
+            </label>
+            <label class="adm-field">Expira em
+              <input type="datetime-local" class="billing-expires" value="${toLocalInput(u.billingExpiresAt)}" ${permanent ? 'disabled' : ''} />
+            </label>
+            <div class="adm-quick">
+              <span class="hint">Estender a partir do vencimento atual:</span>
+              <button type="button" class="btn small" data-action="extend-30">+30 dias</button>
+              <button type="button" class="btn small" data-action="extend-15">+15 dias</button>
+              <button type="button" class="btn small" data-action="extend-1">+1 dia</button>
+            </div>
+            <div class="ba-savebar"><button type="button" class="btn primary" data-action="save-billing-user">Salvar assinatura</button></div>`
+          )}
+          ${panel(
+            'limites',
+            `<h4>Limites de uso</h4>
+            <div class="adm-grid">
+              <label class="adm-field">Limite de sites
+                <input type="number" min="0" max="1000" class="max-monitors" value="${sitesMax}" />
+                <small>Em uso: ${sitesUsed}</small>
+              </label>
+              <label class="adm-field">Intervalo mínimo (segundos)
+                <input type="number" min="5" max="86400" step="5" class="min-interval-seconds" value="${Number(u.minIntervalSeconds) || 30}" />
+                <small>Abaixo de 30s só com liberação do admin (mínimo 5s).</small>
+              </label>
+            </div>
+            <div class="ba-savebar"><button type="button" class="btn primary" data-action="save-limit">Salvar limites</button></div>`
+          )}
+          ${panel(
+            'email',
+            `<h4>Notificação por e-mail</h4>
+            <label class="adm-switch">
+              <input type="checkbox" class="email-allowed" data-action="toggle-email-allow" ${u.emailNotifyAllowed ? 'checked' : ''} />
+              <span><strong>Liberar opção de e-mail</strong><small>Permite ao usuário ativar alertas por e-mail (salva na hora).</small></span>
+            </label>
+            <label class="adm-field">Limite de e-mails por dia
+              <input type="number" min="0" max="500" class="email-daily-limit" value="${mailMax}" />
+              <small>Enviados hoje: ${mailUsed}</small>
+            </label>
+            <p class="hint">Pedido do usuário: <strong>${escapeHtml(emailNotifyLabel(emailStatus))}</strong></p>
+            <div class="ba-savebar">
+              ${
+                emailStatus === 'pending'
+                  ? `<button type="button" class="btn small danger" data-action="reject-email">Recusar pedido</button>
+                     <button type="button" class="btn small" data-action="approve-email">Aprovar e-mail</button>`
+                  : ''
+              }
+              ${emailStatus === 'approved' ? `<button type="button" class="btn small danger" data-action="revoke-email">Revogar e-mail</button>` : ''}
+              <button type="button" class="btn primary" data-action="save-email-limit">Salvar limite</button>
+            </div>`
+          )}
+          ${panel(
+            'acessos',
+            `<h4>Acessos a módulos</h4>
+            <label class="adm-switch">
+              <input type="checkbox" class="diario-allowed" ${u.diarioAccess ? 'checked' : ''} ${isAdmin ? 'disabled' : ''} />
+              <span><strong>Diário Oficial</strong><small>${
+                isAdmin ? 'O administrador sempre tem acesso.' : 'Mostra o Diário no menu do usuário (salva na hora).'
+              }</small></span>
+            </label>`
+          )}
+          ${panel('sites', `<h4>Sites cadastrados</h4>${renderAdminUserMonitors(u)}`)}
+          ${panel(
+            'conta',
+            `<h4>Conta e senha</h4>
+            ${u.resetPending ? `<p class="hint warn-text">Recuperação de senha pendente desde ${formatDate(u.resetRequestedAt)}.</p>` : ''}
+            <div class="adm-actions">
+              <div><strong>${u.active ? 'Desativar conta' : 'Ativar conta'}</strong><small>${
+                u.active ? 'Bloqueia o login e pausa o uso.' : 'Libera o login novamente.'
+              }</small></div>
+              <button type="button" class="btn small" data-action="toggle">${u.active ? 'Desativar' : 'Ativar'}</button>
+            </div>
+            <div class="adm-actions">
+              <div><strong>Definir nova senha</strong><small>Você digita a nova senha do usuário.</small></div>
+              <button type="button" class="btn small" data-action="password">Nova senha</button>
+            </div>
+            <div class="adm-actions">
+              <div><strong>Link de recuperação</strong><small>Copiar o link ou enviar por e-mail ao usuário.</small></div>
+              <span class="adm-actions-btns">
+                <button type="button" class="btn small" data-action="reset-link">Copiar link</button>
+                <button type="button" class="btn small" data-action="send-email">Enviar e-mail</button>
+              </span>
+            </div>
+            <p class="hint reset-link-box" hidden></p>
+            ${
+              isAdmin
+                ? ''
+                : `<div class="adm-actions is-danger">
+              <div><strong>Excluir usuário</strong><small>Remove a conta e todos os monitores. Não pode ser desfeito.</small></div>
+              <button type="button" class="btn small danger" data-action="delete">Excluir</button>
+            </div>`
+            }`
+          )}
+        </div>
+      </div>
+    </article>`;
+}
+
 function renderUsers(users) {
   cachedUsers = users;
   if (!els.usersList) return;
+  renderAdminKpis();
   if (!users.length) {
     els.usersList.innerHTML = `<p class="empty">Nenhum usuário cadastrado.</p>`;
     return;
   }
-  els.usersList.innerHTML = users
-    .map((u) => {
-      const pending = u.resetPending
-        ? `<p class="meta warn-text">Recuperação pendente desde ${formatDate(u.resetRequestedAt)}</p>`
-        : '';
-      const emailStatus = u.emailNotifyStatus || 'off';
-      const open = expandedAdminUserIds.has(u.id);
-      const sitesUsed = Number(u.monitorCount) || 0;
-      const sitesMax = Number(u.maxMonitors) || 0;
-      const mailUsed = Number(u.emailNotifySentToday) || 0;
-      const mailMax = Number(u.emailNotifyDailyLimit ?? 10);
-      return `
-      <article class="card user-card user-card-compact${open ? ' is-open' : ''}" data-id="${escapeHtml(u.id)}">
-        <button type="button" class="user-card-toggle" data-action="toggle-user-card" aria-expanded="${open}">
-          <div class="user-card-main">
+  const shown = filteredAdminUsers();
+  if (!selectedAdminUserId || !users.some((u) => u.id === selectedAdminUserId)) {
+    selectedAdminUserId = (shown[0] || users[0]).id;
+  }
+  const selected = users.find((u) => u.id === selectedAdminUserId);
+  const list = shown.length
+    ? shown
+        .map((u) => {
+          const { plan, until, ok } = userBillingSummary(u);
+          return `
+        <button type="button" class="adm-item${u.id === selectedAdminUserId ? ' is-active' : ''}" data-action="select-user" data-user-id="${escapeHtml(u.id)}">
+          <span class="adm-item-top">
             <strong title="${escapeHtml(u.email)}">${escapeHtml(u.email)}</strong>
-            <p class="meta">${u.role === 'admin' ? 'Administrador' : 'Usuário'} · ${formatDate(u.createdAt)}</p>
-            ${pending}
-          </div>
-          <span class="chevron" aria-hidden="true"></span>
-          <div class="user-usage-summary">
-            <span>Sites <strong>${sitesUsed}/${sitesMax}</strong></span>
-            <span>E-mail <strong>${mailUsed}/${mailMax}</strong></span>
-            <span class="status ${u.active ? 'ok' : 'error'}">${u.active ? 'ativa' : 'off'}</span>
-          </div>
-        </button>
-        <div class="user-card-body"${open ? '' : ' hidden'}>
-          <div class="user-grid">
-            <label>
-              Limite de sites
-              <input type="number" min="0" max="1000" class="max-monitors" value="${sitesMax}" />
-            </label>
-            <label>
-              Intervalo mín. (seg)
-              <input
-                type="number"
-                min="5"
-                max="86400"
-                step="5"
-                class="min-interval-seconds"
-                value="${Number(u.minIntervalSeconds) || 30}"
-                title="Só o admin libera abaixo de 30s (mínimo absoluto 5s)"
-              />
-            </label>
-            <p class="meta usage">Em uso: <strong>${sitesUsed}</strong> / ${sitesMax}</p>
-          </div>
-          ${renderAdminUserMonitors(u)}
-          <div class="email-admin-box">
-            <label class="check">
-              <input type="checkbox" class="email-allowed" ${u.emailNotifyAllowed ? 'checked' : ''} data-action="toggle-email-allow" />
-              Liberar opção de notificação por e-mail
-            </label>
-            <label>
-              Limite de e-mails por dia
-              <input type="number" min="0" max="500" class="email-daily-limit" value="${mailMax}" />
-            </label>
-            <p class="meta">
-              Pedido do usuário: <strong>${emailNotifyLabel(emailStatus)}</strong>
-              · hoje ${mailUsed}/${mailMax}
-            </p>
-            <div class="actions wrap">
-              <button type="button" class="btn small" data-action="save-email-limit">Salvar limite e-mail</button>
-              ${
-                emailStatus === 'pending'
-                  ? `<button type="button" class="btn small" data-action="approve-email">Aprovar e-mail</button>
-                     <button type="button" class="btn small danger" data-action="reject-email">Recusar</button>`
-                  : ''
-              }
-              ${
-                emailStatus === 'approved'
-                  ? `<button type="button" class="btn small danger" data-action="revoke-email">Revogar e-mail</button>`
-                  : ''
-              }
-            </div>
-          </div>
-          <label class="check permanent-check">
-            <input type="checkbox" class="billing-permanent" ${u.billingPermanent ? 'checked' : ''} data-action="toggle-permanent" />
-            Ativar permanentemente (sem expiração de plano)
-          </label>
-          <label class="check permanent-check">
-            <input type="checkbox" class="diario-allowed" ${u.diarioAccess ? 'checked' : ''} ${u.role === 'admin' ? 'disabled' : ''} />
-            Liberar Diário Oficial${u.role === 'admin' ? ' (administrador sempre tem)' : ''}
-          </label>
-          <div class="actions wrap">
-            <button type="button" class="btn small" data-action="save-limit">Salvar limites</button>
-            <button type="button" class="btn small" data-action="toggle">${u.active ? 'Desativar' : 'Ativar'}</button>
-            <button type="button" class="btn small" data-action="password">Nova senha</button>
-            <button type="button" class="btn small" data-action="reset-link">Copiar link</button>
-            <button type="button" class="btn small" data-action="send-email">Enviar e-mail</button>
-            ${u.role === 'admin' ? '' : `<button type="button" class="btn small danger" data-action="delete">Excluir</button>`}
-          </div>
-          <p class="hint reset-link-box" hidden></p>
-        </div>
-      </article>`;
-    })
-    .join('');
+            ${userHasPending(u) ? '<span class="ba-dot is-warn" title="Pendência"></span>' : ''}
+          </span>
+          <span class="adm-item-meta">${u.role === 'admin' ? 'Admin · ' : ''}${escapeHtml(plan)} · ${escapeHtml(until)}</span>
+          <span class="adm-item-meta">
+            <span class="status ${ok ? 'ok' : 'error'}">${ok ? 'liberado' : 'bloqueado'}</span>
+            ${u.active ? '' : '<span class="status error">desativada</span>'}
+            <span>Sites ${Number(u.monitorCount) || 0}/${Number(u.maxMonitors) || 0}</span>
+          </span>
+        </button>`;
+        })
+        .join('')
+    : '<p class="empty">Nenhum usuário encontrado.</p>';
+  els.usersList.innerHTML = `
+    <div class="adm-list" role="listbox" aria-label="Usuários">${list}</div>
+    ${selected ? renderAdminDetail(selected) : ''}`;
 }
+
+document.getElementById('adm-search')?.addEventListener('input', () => renderUsers(cachedUsers));
+
+document.querySelector('[data-adm-filter]')?.parentElement?.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-adm-filter]');
+  if (!chip) return;
+  adminFilter = chip.dataset.admFilter;
+  document.querySelectorAll('[data-adm-filter]').forEach((c) => c.classList.toggle('is-active', c === chip));
+  renderUsers(cachedUsers);
+});
 
 async function refreshAdmin() {
   const data = await api('/admin/users');
@@ -1072,6 +1236,13 @@ async function refreshAdmin() {
       els.mailStatus.textContent = 'E-mail não configurado (BREVO_API_KEY / MAIL_FROM).';
       els.mailStatus.classList.add('warn-text');
     }
+  }
+  try {
+    const billing = await api('/admin/billing');
+    const plans = billing.raw?.plans || billing.config?.allPlans || [];
+    adminPlanLabels = Object.fromEntries(plans.map((p) => [p.id, p.label || p.id]));
+  } catch {
+    /* rótulos de plano são opcionais */
   }
   renderUsers(data.users || []);
 }
@@ -1544,14 +1715,30 @@ els.usersList?.addEventListener('change', async (e) => {
 });
 
 els.usersList?.addEventListener('click', async (e) => {
-  const toggleCard = e.target.closest('[data-action="toggle-user-card"]');
-  if (toggleCard) {
-    const card = toggleCard.closest('.user-card');
-    const id = card?.dataset.id;
-    if (!id) return;
-    if (expandedAdminUserIds.has(id)) expandedAdminUserIds.delete(id);
-    else expandedAdminUserIds.add(id);
+  const pick = e.target.closest('[data-action="select-user"]');
+  if (pick) {
+    selectedAdminUserId = pick.dataset.userId;
     renderUsers(cachedUsers);
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      els.usersList.querySelector('.adm-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    return;
+  }
+  const admTab = e.target.closest('[data-adm-tab]');
+  if (admTab) {
+    adminUserTab = admTab.dataset.admTab;
+    try {
+      localStorage.setItem('mw-admin-tab', adminUserTab);
+    } catch {}
+    const detail = admTab.closest('.adm-detail');
+    detail.querySelectorAll('[data-adm-tab]').forEach((t) => {
+      const on = t === admTab;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    detail.querySelectorAll('[data-adm-pane]').forEach((p) => {
+      p.hidden = p.dataset.admPane !== adminUserTab;
+    });
     return;
   }
 
@@ -1606,7 +1793,7 @@ els.usersList?.addEventListener('click', async (e) => {
           : `Opção de e-mail bloqueada para ${user?.email || 'usuário'}.`
       );
       // Keep card open and avoid full remount flicker when possible.
-      if (expandedAdminUserIds.has(id) && data.user) {
+      if (data.user) {
         renderUsers(cachedUsers);
       } else {
         await refreshAdmin();
@@ -1620,7 +1807,7 @@ els.usersList?.addEventListener('click', async (e) => {
   }
 
   const btn = e.target.closest('[data-action]');
-  if (!btn || btn.dataset.action === 'toggle-user-card') return;
+  if (!btn || btn.dataset.action === 'select-user') return;
   const card = btn.closest('.user-card');
   const id = card?.dataset.id;
   if (!id) return;
@@ -1712,10 +1899,32 @@ els.usersList?.addEventListener('click', async (e) => {
         }
       }
     }
+    if (action === 'save-billing-user') {
+      const billingActive = card.querySelector('.billing-active').checked;
+      const billingPermanent = card.querySelector('.billing-permanent')?.checked === true;
+      const local = card.querySelector('.billing-expires').value;
+      const billingExpiresAt = billingPermanent ? null : local ? new Date(local).toISOString() : null;
+      const data = await api(`/admin/users/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ billingActive, billingPermanent, billingExpiresAt }),
+      });
+      if (data.user) applyAccountUser(data.user);
+      adminFlash(`Assinatura de ${user.email} atualizada.`);
+    }
+    if (action === 'extend-30' || action === 'extend-15' || action === 'extend-1') {
+      const days = Number(action.split('-')[1]);
+      const data = await api(`/admin/users/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ billingDaysExtend: days, billingPermanent: false }),
+      });
+      if (data.user) applyAccountUser(data.user);
+      adminFlash(`Assinatura de ${user.email} estendida em ${days} dia(s).`);
+    }
     if (action === 'delete') {
       if (!confirm(`Excluir ${user.email} e todos os monitores dele?`)) return;
       await api(`/admin/users/${id}`, { method: 'DELETE' });
       cachedUsers = cachedUsers.filter((u) => u.id !== id);
+      selectedAdminUserId = null;
       adminFlash(`Usuário ${user.email} excluído.`);
     }
     await refreshAdmin();
@@ -2214,6 +2423,21 @@ els.pixCopyBtn?.addEventListener('click', async () => {
   }
 });
 
+const brl = (n) =>
+  (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function planSummaryText(days, price) {
+  const d = Number(days) || 0;
+  return `${brl(price)} · ${d === 1 ? '1 dia' : `${d} dias`}`;
+}
+
+let cachedAdminPlans = [];
+
+function setPlansDirty(dirty) {
+  const el = document.getElementById('plans-dirty');
+  if (el) el.hidden = !dirty;
+}
+
 function renderPlansAdmin(plans) {
   if (!els.plansAdminList) return;
   const list = plans?.length
@@ -2224,28 +2448,62 @@ function renderPlansAdmin(plans) {
         { id: 'day', label: '1 dia', days: 1, price: 10, maxMonitors: 100, active: true },
       ];
   els.plansAdminList.innerHTML = list
-    .map(
-      (p, i) => `
-    <div class="plan-admin-row" data-idx="${i}">
-      <label>Nome<input type="text" class="plan-label" value="${escapeHtml(p.label || '')}" /></label>
-      <label>Dias<input type="number" min="1" class="plan-days" value="${Number(p.days) || 1}" /></label>
-      <label>R$<input type="number" min="0" step="0.01" class="plan-price" value="${Number(p.price) || 0}" /></label>
-      <label>Sites<input type="number" min="1" max="1000" class="plan-max-monitors" value="${Number(p.maxMonitors) || 100}" /></label>
-      <label class="notify-switch billing-toggle plan-admin-active${p.active !== false ? ' is-on' : ''}">
-        <span class="notify-switch-label">Ativo</span>
-        <input type="checkbox" class="plan-active billing-toggle-input" hidden ${p.active !== false ? 'checked' : ''} />
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-      </label>
-      <label class="plan-features-field">Detalhes (1 por linha)
+    .map((p, i) => {
+      const on = p.active !== false;
+      return `
+    <div class="plan-admin-row${on ? '' : ' is-inactive'}" data-idx="${i}">
+      <div class="plan-admin-top">
+        <input type="text" class="plan-label" aria-label="Nome do plano" placeholder="Nome do plano" value="${escapeHtml(p.label || '')}" />
+        <span class="plan-admin-summary">${escapeHtml(planSummaryText(p.days, p.price))}</span>
+        <label class="notify-switch billing-toggle plan-admin-active${on ? ' is-on' : ''}" title="Exibir este plano para os clientes">
+          <span class="notify-switch-label">Ativo</span>
+          <input type="checkbox" class="plan-active billing-toggle-input" hidden ${on ? 'checked' : ''} />
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </label>
+        <button type="button" class="btn small ghost plan-remove" data-plan-remove title="Remover plano" aria-label="Remover plano ${escapeHtml(p.label || '')}">Remover</button>
+      </div>
+      <div class="plan-admin-fields">
+        <label>Duração (dias)<input type="number" min="1" class="plan-days" value="${Number(p.days) || 1}" /></label>
+        <label>Preço
+          <span class="ba-prefix"><span aria-hidden="true">R$</span><input type="number" min="0" step="0.01" class="plan-price" value="${Number(p.price) || 0}" /></span>
+        </label>
+        <label>Sites monitorados<input type="number" min="1" max="1000" class="plan-max-monitors" value="${Number(p.maxMonitors) || 100}" /></label>
+      </div>
+      <label class="plan-features-field">Benefícios exibidos ao cliente (um por linha)
         <textarea class="plan-features" rows="2">${escapeHtml(
           (Array.isArray(p.features) ? p.features : []).join('\n')
         )}</textarea>
       </label>
       <input type="hidden" class="plan-id" value="${escapeHtml(p.id || `plan-${i}`)}" />
-    </div>`
-    )
+    </div>`;
+    })
     .join('');
 }
+
+els.plansAdminList?.addEventListener('input', (e) => {
+  setPlansDirty(true);
+  const row = e.target.closest('.plan-admin-row');
+  if (!row) return;
+  const summary = row.querySelector('.plan-admin-summary');
+  if (summary) {
+    summary.textContent = planSummaryText(
+      row.querySelector('.plan-days')?.value,
+      row.querySelector('.plan-price')?.value
+    );
+  }
+});
+
+els.plansAdminList?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-plan-remove]');
+  if (!btn) return;
+  const rows = els.plansAdminList.querySelectorAll('.plan-admin-row');
+  if (rows.length <= 1) {
+    billingAdminFlash('Mantenha pelo menos um plano (desative-o se não quiser exibir).', true);
+    return;
+  }
+  btn.closest('.plan-admin-row')?.remove();
+  setPlansDirty(true);
+});
 
 function collectPlansAdminFromDom() {
   const rows = [...(els.plansAdminList?.querySelectorAll('.plan-admin-row') || [])];
@@ -2276,69 +2534,15 @@ els.btnAddPlan?.addEventListener('click', () => {
     features: ['Alertas por e-mail', 'Até 100 sites para monitoramento'],
   });
   renderPlansAdmin(plans);
+  setPlansDirty(true);
   const last = els.plansAdminList?.querySelector('.plan-admin-row:last-child .plan-label');
   last?.focus();
   last?.select();
 });
 
 function renderBillingUsers(users) {
+  // As assinaturas agora são geridas na aba Admin; aqui só guardamos para nomes/indicadores.
   cachedBillingUsers = users || [];
-  if (!els.billingUsersList) return;
-  els.billingUsersList.innerHTML = cachedBillingUsers
-    .map((u) => {
-      const b = u.billing || {};
-      const open = expandedBillingUserIds.has(u.id);
-      const sitesUsed = Number(u.monitorCount) || 0;
-      const sitesMax = Number(u.maxMonitors) || 0;
-      const permanent = u.billingPermanent === true || b.permanent === true;
-      return `
-      <article class="card user-card user-card-compact${open ? ' is-open' : ''}" data-id="${escapeHtml(u.id)}">
-        <button type="button" class="user-card-toggle" data-action="toggle-billing-card" aria-expanded="${open}">
-          <div class="user-card-main">
-            <strong title="${escapeHtml(u.email)}">${escapeHtml(u.email)}</strong>
-            <p class="meta">Status: <strong>${escapeHtml(b.status || '—')}</strong></p>
-            <p class="meta">${
-              permanent
-                ? '· permanente'
-                : b.expiresAt
-                  ? `· até ${formatDate(b.expiresAt)}`
-                  : '· —'
-            }</p>
-          </div>
-          <span class="chevron" aria-hidden="true"></span>
-          <div class="user-usage-summary">
-            <span>Sites <strong>${sitesUsed}/${sitesMax}</strong></span>
-            <span>Plano <strong>${escapeHtml(b.planId || (permanent ? 'permanente' : '—'))}</strong></span>
-            <span class="status ${b.entitled ? 'ok' : 'error'}">${b.entitled ? 'liberado' : 'bloqueado'}</span>
-          </div>
-        </button>
-        <div class="user-card-body"${open ? '' : ' hidden'}>
-          <div class="user-grid billing-user-grid">
-            <label class="check">
-              <input type="checkbox" class="billing-active" ${u.billingActive !== false ? 'checked' : ''} />
-              Cobrança ativa
-            </label>
-            <label class="check">
-              <input type="checkbox" class="billing-permanent" ${permanent ? 'checked' : ''} />
-              Ativar permanentemente
-            </label>
-            <label>
-              Expira em
-              <input type="datetime-local" class="billing-expires" value="${toLocalInput(u.billingExpiresAt)}" ${
-                permanent ? 'disabled' : ''
-              } />
-            </label>
-          </div>
-          <div class="actions wrap">
-            <button type="button" class="btn small" data-action="save-billing-user">Salvar</button>
-            <button type="button" class="btn small" data-action="extend-30">+30 dias</button>
-            <button type="button" class="btn small" data-action="extend-15">+15 dias</button>
-            <button type="button" class="btn small" data-action="extend-1">+1 dia</button>
-          </div>
-        </div>
-      </article>`;
-    })
-    .join('');
 }
 
 function toLocalInput(iso) {
@@ -2359,11 +2563,14 @@ function renderBillingPayments(payments) {
     els.billingPaymentsList.innerHTML = `<p class="empty">Nenhum pagamento concluído ainda.</p>`;
     return;
   }
+  const planName = (id) => cachedAdminPlans.find((pl) => pl.id === id)?.label || id || 'plano';
+  const emailOf = (uid) => cachedBillingUsers.find((u) => u.id === uid)?.email || '';
   els.billingPaymentsList.innerHTML = completed
     .map(
       (p) => `
     <article class="card payment-card">
-      <strong title="${escapeHtml(p.planId || 'plano')}">${escapeHtml(p.planId || 'plano')}</strong>
+      <strong title="${escapeHtml(planName(p.planId))}">${escapeHtml(planName(p.planId))} · ${escapeHtml(brl(p.amount))}</strong>
+      ${emailOf(p.userId) ? `<p class="meta" title="${escapeHtml(emailOf(p.userId))}">${escapeHtml(emailOf(p.userId))}</p>` : ''}
       <p class="meta">${escapeHtml(p.method === 'card' ? 'Cartão' : 'Pix')} · R$ ${Number(p.amount).toFixed(2)} · ${escapeHtml(p.status)} · ${formatDate(p.createdAt)}</p>
       <p class="meta" title="user: ${escapeHtml(p.userId)}${
         p.mpPaymentId ? ` · MP ${escapeHtml(String(p.mpPaymentId))}` : ''
@@ -2389,6 +2596,8 @@ els.plansAdminList?.addEventListener('change', (e) => {
   if (!input) return;
   const wrap = input.closest('.plan-admin-active');
   wrap?.classList.toggle('is-on', Boolean(input.checked));
+  input.closest('.plan-admin-row')?.classList.toggle('is-inactive', !input.checked);
+  setPlansDirty(true);
 });
 
 async function refreshBillingAdmin() {
@@ -2406,10 +2615,121 @@ async function refreshBillingAdmin() {
     els.billingTrialEmails.value = data.raw?.trialEmailDailyLimit ?? 10;
   }
   if (els.billingTrialSites) els.billingTrialSites.value = data.raw?.trialMaxMonitors ?? 5;
-  renderPlansAdmin(data.raw?.plans || data.config?.allPlans || []);
+  cachedAdminPlans = data.raw?.plans || data.config?.allPlans || [];
+  renderPlansAdmin(cachedAdminPlans);
+  setPlansDirty(false);
   renderBillingUsers(data.users || []);
   renderBillingPayments(data.payments || []);
+  renderBillingKpis(data);
 }
+
+function renderBillingKpis(data) {
+  const mp = data.raw?.mercadoPago || {};
+  const mpOn = Boolean(mp.accessToken) && mp.enabled !== false;
+  const plans = cachedAdminPlans;
+  const users = data.users || [];
+  const approved = (data.payments || []).filter((p) =>
+    ['approved', 'accredited'].includes(String(p.status || '').toLowerCase())
+  );
+  const since = Date.now() - 30 * 86400000;
+  const revenue = approved
+    .filter((p) => new Date(p.createdAt).getTime() >= since)
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const entitled = users.filter((u) => u.billing?.entitled).length;
+  const kpi = (label, value, note = '', tone = '') =>
+    `<div class="ba-kpi${tone ? ` is-${tone}` : ''}"><span class="ba-kpi-label">${label}</span><strong>${value}</strong>${
+      note ? `<span class="ba-kpi-note">${note}</span>` : ''
+    }</div>`;
+  const host = document.getElementById('ba-kpis');
+  if (host) {
+    host.innerHTML = [
+      kpi('Mercado Pago', mpOn ? 'Ativo' : 'Desligado', mpOn ? 'recebendo pagamentos' : 'pagamentos pausados', mpOn ? 'ok' : 'warn'),
+      kpi('Planos ativos', `${plans.filter((p) => p.active !== false).length}`, `de ${plans.length}`),
+      kpi('Assinaturas liberadas', `${entitled}`, `de ${users.length} contas`),
+      kpi('Receita 30 dias', brl(revenue), `${approved.length} pagamento(s) no total`),
+    ].join('');
+  }
+  const setText = (id, t) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t;
+  };
+  setText('ba-count-pay', String(approved.length));
+  const dot = document.getElementById('ba-mp-dot');
+  if (dot) dot.className = `ba-dot ${mpOn ? 'is-ok' : 'is-warn'}`;
+  const st = document.getElementById('ba-mp-status');
+  if (st) {
+    st.className = `status ${mpOn ? 'ok' : 'error'}`;
+    st.textContent = mpOn ? 'Conectado' : mp.accessToken ? 'Desligado' : 'Sem credenciais';
+  }
+}
+
+// ---- Cobranças: abas, filtros e utilitários
+const BA_TABS = ['planos', 'pagamentos', 'integracao'];
+
+function setBillingTab(tab, { focus = false } = {}) {
+  const t = BA_TABS.includes(tab) ? tab : 'planos';
+  document.querySelectorAll('[data-ba-tab]').forEach((btn) => {
+    const on = btn.dataset.baTab === t;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
+    if (on && focus) btn.focus();
+  });
+  document.querySelectorAll('[data-ba-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.baPanel !== t;
+  });
+  try {
+    localStorage.setItem('mw-billing-tab', t);
+  } catch {}
+}
+
+document.querySelector('.ba-tabs')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-ba-tab]');
+  if (btn) setBillingTab(btn.dataset.baTab);
+});
+
+document.querySelector('.ba-tabs')?.addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const cur = document.querySelector('[data-ba-tab].is-active')?.dataset.baTab;
+  let i = BA_TABS.indexOf(cur);
+  if (e.key === 'ArrowRight') i = (i + 1) % BA_TABS.length;
+  if (e.key === 'ArrowLeft') i = (i - 1 + BA_TABS.length) % BA_TABS.length;
+  if (e.key === 'Home') i = 0;
+  if (e.key === 'End') i = BA_TABS.length - 1;
+  e.preventDefault();
+  setBillingTab(BA_TABS[i], { focus: true });
+});
+
+setBillingTab((() => {
+  try {
+    return localStorage.getItem('mw-billing-tab') || 'planos';
+  } catch {
+    return 'planos';
+  }
+})());
+
+document.querySelectorAll('[data-reveal]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.reveal);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Ocultar' : 'Mostrar';
+  });
+});
+
+document.getElementById('mp-webhook-copy')?.addEventListener('click', async (e) => {
+  const text = els.mpWebhookUrl?.textContent || '';
+  try {
+    await navigator.clipboard.writeText(text);
+    e.target.textContent = 'Copiado';
+    setTimeout(() => {
+      e.target.textContent = 'Copiar';
+    }, 1600);
+  } catch {
+    billingAdminFlash('Não foi possível copiar. Selecione o endereço manualmente.', true);
+  }
+});
 
 els.btnBrowserNotify?.addEventListener('click', async () => {
   browserNotifyEnabled = !browserNotifyEnabled;
@@ -2550,64 +2870,6 @@ els.plansAdminForm?.addEventListener('submit', async (e) => {
     await refreshBillingAdmin();
   } catch (err) {
     billingAdminFlash(err.message, true);
-  }
-});
-
-els.billingUsersList?.addEventListener('click', async (e) => {
-  const toggleCard = e.target.closest('[data-action="toggle-billing-card"]');
-  if (toggleCard) {
-    const card = toggleCard.closest('.user-card');
-    const id = card?.dataset.id;
-    if (!id) return;
-    if (expandedBillingUserIds.has(id)) expandedBillingUserIds.delete(id);
-    else expandedBillingUserIds.add(id);
-    renderBillingUsers(cachedBillingUsers);
-    return;
-  }
-
-  const btn = e.target.closest('[data-action]');
-  if (!btn || btn.dataset.action === 'toggle-billing-card') return;
-  const card = btn.closest('.user-card');
-  const id = card?.dataset.id;
-  if (!id) return;
-  btn.disabled = true;
-  try {
-    if (btn.dataset.action === 'save-billing-user') {
-      const billingActive = card.querySelector('.billing-active').checked;
-      const billingPermanent = card.querySelector('.billing-permanent')?.checked === true;
-      const local = card.querySelector('.billing-expires').value;
-      const billingExpiresAt = billingPermanent ? null : local ? new Date(local).toISOString() : null;
-      await api(`/admin/users/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ billingActive, billingPermanent, billingExpiresAt }),
-      });
-      billingAdminFlash(
-        billingPermanent ? 'Usuário ativado permanentemente.' : 'Assinatura do usuário atualizada.'
-      );
-    }
-    if (btn.dataset.action === 'extend-30') {
-      await api(`/admin/users/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ billingDaysExtend: 30, billingPermanent: false }),
-      });
-    }
-    if (btn.dataset.action === 'extend-15') {
-      await api(`/admin/users/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ billingDaysExtend: 15, billingPermanent: false }),
-      });
-    }
-    if (btn.dataset.action === 'extend-1') {
-      await api(`/admin/users/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ billingDaysExtend: 1, billingPermanent: false }),
-      });
-    }
-    await refreshBillingAdmin();
-  } catch (err) {
-    billingAdminFlash(err.message, true);
-  } finally {
-    btn.disabled = false;
   }
 });
 

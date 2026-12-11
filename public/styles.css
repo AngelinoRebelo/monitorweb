@@ -1735,7 +1735,14 @@ label {
 
 input[type="text"],
 input[type="url"],
-input[type="number"] {
+input[type="number"],
+input[type="password"],
+input[type="email"],
+input[type="search"],
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+textarea {
   width: 100%;
   border: 1px solid var(--line);
   background: rgba(0, 0, 0, 0.25);
@@ -1747,7 +1754,8 @@ input[type="number"] {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-input:focus {
+input:focus,
+textarea:focus {
   border-color: rgba(212, 162, 76, 0.7);
   box-shadow: 0 0 0 3px rgba(212, 162, 76, 0.18);
 }
@@ -3742,5 +3750,817 @@ body.access-restricted #view-billing-admin {
 @media (max-width: 960px) {
   .dia-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+
+/* ---------------------------------------------------------------- Cobranças (admin) */
+
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  color-scheme: dark;
+}
+
+textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(155, 181, 166, 0.6);
+}
+
+.ba-head {
+  display: grid;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.ba-head-text .lead {
+  margin: 0.25rem 0 0;
+}
+
+.ba-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.ba-kpi {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.18);
+  min-width: 0;
+}
+
+.ba-kpi-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ba-kpi strong {
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ba-kpi-note {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.ba-kpi.is-ok strong {
+  color: var(--ok);
+}
+
+.ba-kpi.is-warn strong {
+  color: var(--warn);
+}
+
+.ba-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(11, 28, 22, 0.92);
+  backdrop-filter: blur(8px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ba-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ba-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+  padding: 0.55rem 0.95rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ba-tab:hover {
+  color: var(--ink);
+  background: rgba(232, 243, 236, 0.05);
+}
+
+.ba-tab.is-active {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.ba-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ba-count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(232, 243, 236, 0.1);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.ba-count:empty {
+  display: none;
+}
+
+.ba-tab.is-active .ba-count {
+  background: rgba(26, 20, 8, 0.18);
+}
+
+.ba-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.ba-dot.is-ok {
+  background: var(--ok);
+}
+
+.ba-dot.is-warn {
+  background: var(--warn);
+}
+
+.ba-panel {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.ba-panel[hidden] {
+  display: none;
+}
+
+.ba-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 1rem;
+  align-items: start;
+}
+
+.ba-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ba-card-head h2 {
+  margin: 0;
+}
+
+.ba-card-head .hint {
+  margin: 0.25rem 0 0;
+}
+
+.ba-aside-card {
+  position: sticky;
+  top: 4rem;
+}
+
+.ba-savebar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.billing-card .ba-savebar .btn.primary {
+  margin-top: 0;
+}
+
+.ba-dirty {
+  font-size: 0.85rem;
+  color: var(--warn);
+}
+
+.ba-dirty::before {
+  content: "●";
+  margin-right: 0.4rem;
+  font-size: 0.7rem;
+}
+
+/* Cartões de plano */
+.plans-admin-list .plan-admin-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.8rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.16);
+  align-items: stretch;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.plans-admin-list .plan-admin-row:hover {
+  border-color: rgba(232, 243, 236, 0.2);
+}
+
+.plans-admin-list .plan-admin-row.is-inactive {
+  opacity: 0.6;
+}
+
+.plan-admin-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.plan-admin-top .plan-label {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.plan-admin-summary {
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(212, 162, 76, 0.14);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.plan-admin-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.plan-remove {
+  color: var(--muted);
+}
+
+.plan-remove:hover {
+  color: var(--err);
+  border-color: rgba(224, 122, 106, 0.5);
+}
+
+.ba-prefix {
+  position: relative;
+  display: block;
+}
+
+.ba-prefix > span {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.ba-prefix input[type="number"] {
+  padding-left: 2.2rem;
+}
+
+/* Assinaturas */
+.ba-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ba-toolbar input[type="search"] {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.ba-filter {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.ba-chip {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.ba-chip:hover {
+  color: var(--ink);
+}
+
+.ba-chip.is-active {
+  color: var(--ink);
+  border-color: rgba(212, 162, 76, 0.6);
+  background: rgba(212, 162, 76, 0.12);
+}
+
+/* Pagamentos */
+.ba-inline-card {
+  gap: 0.75rem;
+}
+
+.ba-inline-card h2 {
+  margin: 0;
+}
+
+.ba-inline-card .hint {
+  margin: 0.25rem 0 0;
+}
+
+.ba-inline-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ba-inline-row input {
+  flex: 1 1 260px;
+}
+
+.billing-card .ba-inline-row .btn.primary {
+  margin-top: 0;
+}
+
+/* Mercado Pago */
+.ba-mp-card {
+  max-width: 760px;
+}
+
+.ba-secret {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.ba-secret input {
+  flex: 1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88rem;
+}
+
+.ba-secret .btn {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+}
+
+#mp-public-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88rem;
+}
+
+.ba-field-note {
+  margin-left: 0.35rem;
+  font-size: 0.75rem;
+  color: rgba(155, 181, 166, 0.75);
+}
+
+.ba-webhook {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.ba-webhook-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.ba-webhook-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ba-webhook-row code {
+  font-size: 0.86rem;
+  word-break: break-all;
+  color: var(--ink);
+}
+
+@media (max-width: 1100px) {
+  .ba-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ba-split {
+    grid-template-columns: 1fr;
+  }
+
+  .ba-aside-card {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .plan-admin-top {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .plan-admin-summary {
+    grid-column: 1 / -1;
+    justify-self: start;
+    order: 3;
+  }
+
+  .plan-admin-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ba-kpi strong {
+    font-size: 1.15rem;
+  }
+
+  .ba-card-head {
+    flex-direction: column;
+  }
+}
+
+/* ---------------------------------------------------------------- Admin: usuários */
+
+.adm {
+  display: grid;
+  gap: 1rem;
+}
+
+.adm #mail-status,
+.adm #admin-flash {
+  margin: 0;
+}
+
+.adm-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.adm-list {
+  display: grid;
+  gap: 0.4rem;
+  max-height: calc(100vh - 12rem);
+  overflow-y: auto;
+  padding-right: 0.2rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.adm-item {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.16);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.adm-item:hover {
+  border-color: rgba(232, 243, 236, 0.22);
+}
+
+.adm-item.is-active {
+  border-color: rgba(212, 162, 76, 0.7);
+  background: rgba(212, 162, 76, 0.1);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.adm-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.adm-item-top strong {
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.adm-detail {
+  display: grid;
+  gap: 1rem;
+  padding: 1.1rem 1.2rem;
+  min-width: 0;
+}
+
+.adm-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.adm-detail-id {
+  min-width: 0;
+}
+
+.adm-detail-id h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-detail-id .meta {
+  margin: 0.2rem 0 0;
+}
+
+.adm-badges {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.adm-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.adm-stats > div {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.16);
+  min-width: 0;
+}
+
+.adm-stats span {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.adm-stats strong {
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-stats em {
+  font-style: normal;
+  font-size: 0.76rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.adm-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-self: start;
+}
+
+.adm-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.adm-tab:hover {
+  color: var(--ink);
+  background: rgba(232, 243, 236, 0.05);
+}
+
+.adm-tab.is-active {
+  color: var(--ink);
+  background: rgba(212, 162, 76, 0.14);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.adm-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.adm-panes {
+  min-width: 0;
+}
+
+.adm-pane {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.adm-pane[hidden] {
+  display: none;
+}
+
+.adm-pane h4 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.05rem;
+}
+
+.adm-pane .hint {
+  margin: 0;
+}
+
+.adm-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.14);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.adm-switch input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+}
+
+.adm-switch span,
+.adm-actions > div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.adm-switch small,
+.adm-field small,
+.adm-actions small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.adm-field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  max-width: 360px;
+}
+
+.adm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.adm-grid .adm-field {
+  max-width: none;
+}
+
+.adm-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.adm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.adm-actions-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.adm-actions.is-danger {
+  border-color: rgba(224, 122, 106, 0.35);
+}
+
+.adm-pane .reset-link-box {
+  word-break: break-all;
+}
+
+.adm-pane .admin-user-monitors {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .adm-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-list {
+    position: static;
+    max-height: 260px;
+  }
+
+  .adm-body {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .adm-tab {
+    flex: 0 0 auto;
+  }
+
+  .adm-tab.is-active {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+}
+
+@media (max-width: 560px) {
+  .adm-stats,
+  .adm-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
