@@ -4923,3 +4923,497 @@ textarea::placeholder {
 .auth-verify .btn {
   justify-self: start;
 }
+
+/* ---------------------------------------------------------------- Página inicial: anúncio do Diário Oficial */
+
+.auth-side {
+  display: grid;
+  gap: 1rem;
+  justify-items: end;
+  align-content: center;
+}
+
+.do-ad {
+  position: relative;
+  width: min(420px, 100%);
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.25rem 1.25rem 1.15rem;
+  overflow: hidden;
+  border: 1px solid rgba(212, 162, 76, 0.32);
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(212, 162, 76, 0.16), transparent 60%),
+    linear-gradient(160deg, rgba(16, 38, 30, 0.95), rgba(9, 22, 17, 0.95));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: authRise 0.8s ease 0.16s both;
+}
+
+.do-ad-glow {
+  position: absolute;
+  inset: -40% -30% auto auto;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(212, 162, 76, 0.22), transparent 65%);
+  filter: blur(6px);
+  pointer-events: none;
+  animation: doGlow 6s ease-in-out infinite alternate;
+}
+
+.do-ad-kicker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  justify-self: start;
+  margin: 0;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(212, 162, 76, 0.14);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.do-ad-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 rgba(212, 162, 76, 0.6);
+  animation: doPulse 2s ease-out infinite;
+}
+
+.do-ad-title {
+  position: relative;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+
+.do-ad-title em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+/* --- jornal em miniatura sendo lido */
+
+.do-ad-stage {
+  position: relative;
+  height: 172px;
+}
+
+.do-paper {
+  position: absolute;
+  inset: 0 34px 18px 0;
+  padding: 12px 14px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f6f1e4, #ece4cf);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.4);
+  transform: rotate(-2.2deg);
+  transform-origin: 30% 80%;
+}
+
+.do-paper-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 2px solid #2a2418;
+}
+
+.do-paper-mast {
+  font-family: var(--display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #1d1912;
+}
+
+.do-paper-date {
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #6b604a;
+  white-space: nowrap;
+}
+
+.do-paper-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.do-col {
+  display: grid;
+  gap: 6px;
+}
+
+.do-col i {
+  position: relative;
+  display: block;
+  width: var(--w, 80%);
+  height: 5px;
+  border-radius: 3px;
+  background: #c9bea4;
+}
+
+/* grifo dourado que "acende" nas publicações encontradas */
+.do-col i.hit::after {
+  content: '';
+  position: absolute;
+  inset: -3px -4px;
+  border-radius: 4px;
+  background: rgba(230, 176, 64, 0.75);
+  mix-blend-mode: multiply;
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: doHighlight 6s ease-in-out infinite;
+}
+
+.do-col i.h2::after {
+  animation-delay: 0.5s;
+}
+
+.do-col i.h3::after {
+  animation-delay: 1s;
+}
+
+.do-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 26px;
+  background: linear-gradient(180deg, transparent, rgba(212, 162, 76, 0.35), transparent);
+  border-bottom: 1px solid rgba(212, 162, 76, 0.7);
+  animation: doScan 6s ease-in-out infinite;
+}
+
+.do-mail {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  padding: 10px 12px;
+  border: 1px solid rgba(93, 202, 160, 0.4);
+  border-radius: 14px;
+  background: rgba(10, 26, 21, 0.96);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45);
+  animation: doMail 6s ease-in-out infinite;
+}
+
+.do-mail-ico {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(93, 202, 160, 0.16)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235dcaa0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2.5'/%3E%3Cpath d='m4 7 8 6 8-6'/%3E%3C/svg%3E")
+    center / 18px no-repeat;
+}
+
+.do-mail-text {
+  display: grid;
+  gap: 1px;
+  line-height: 1.2;
+}
+
+.do-mail-text strong {
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.do-mail-text small {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+/* --- termo procurado, digitado ao vivo */
+
+.do-ad-search {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.do-ad-term {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom: 2px solid rgba(212, 162, 76, 0.6);
+}
+
+.do-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--accent);
+  animation: doCaret 1s steps(1) infinite;
+}
+
+.do-ad-points {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.do-ad-points li {
+  position: relative;
+  padding-left: 1.4rem;
+}
+
+.do-ad-points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.3em;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: rgba(93, 202, 160, 0.18)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235dcaa0' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E")
+    center / 0.55rem no-repeat;
+}
+
+.do-ad-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.do-ad-price {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.do-ad-price strong {
+  font-family: var(--display);
+  font-size: 1.2rem;
+  color: var(--accent);
+}
+
+.do-ad-cta {
+  margin-left: auto;
+}
+
+@keyframes doScan {
+  0% { transform: translateY(-30px); opacity: 0; }
+  8% { opacity: 1; }
+  55% { transform: translateY(150px); opacity: 1; }
+  62%, 100% { transform: translateY(150px); opacity: 0; }
+}
+
+@keyframes doHighlight {
+  0%, 18% { transform: scaleX(0); }
+  30%, 82% { transform: scaleX(1); }
+  92%, 100% { transform: scaleX(0); }
+}
+
+@keyframes doMail {
+  0%, 52% { transform: translateY(14px) scale(0.96); opacity: 0; }
+  60%, 88% { transform: none; opacity: 1; }
+  96%, 100% { transform: translateY(6px); opacity: 0; }
+}
+
+@keyframes doPulse {
+  0% { box-shadow: 0 0 0 0 rgba(212, 162, 76, 0.55); }
+  100% { box-shadow: 0 0 0 9px rgba(212, 162, 76, 0); }
+}
+
+@keyframes doGlow {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-30px, 20px); }
+}
+
+@keyframes doCaret {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .do-scan,
+  .do-ad-glow,
+  .do-caret,
+  .do-ad-dot {
+    animation: none;
+  }
+
+  .do-col i.hit::after {
+    animation: none;
+    transform: none;
+  }
+
+  .do-mail {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+@media (max-width: 980px) {
+  .auth-side {
+    justify-items: stretch;
+  }
+
+  .do-ad {
+    width: min(460px, 100%);
+    margin: 0 auto;
+  }
+}
+
+/* ---------------------------------------------------------------- Painel: destaque do Diário Oficial */
+
+.do-promo {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.1rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem;
+  overflow: hidden;
+  border: 1px solid rgba(212, 162, 76, 0.32);
+  border-radius: 18px;
+  background:
+    radial-gradient(90% 140% at 100% 0%, rgba(212, 162, 76, 0.14), transparent 60%),
+    linear-gradient(160deg, rgba(16, 38, 30, 0.95), rgba(9, 22, 17, 0.95));
+}
+
+.do-promo[hidden] {
+  display: none;
+}
+
+.do-promo-paper {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  width: 78px;
+  height: 92px;
+  padding: 12px 10px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f6f1e4, #ece4cf);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+  transform: rotate(-4deg);
+}
+
+.do-promo-paper i {
+  position: relative;
+  display: block;
+  width: var(--w, 80%);
+  height: 4px;
+  border-radius: 2px;
+  background: #c9bea4;
+}
+
+.do-promo-paper i.hit::after {
+  content: '';
+  position: absolute;
+  inset: -2px -3px;
+  border-radius: 3px;
+  background: rgba(230, 176, 64, 0.75);
+  mix-blend-mode: multiply;
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: doHighlight 6s ease-in-out infinite;
+}
+
+.do-promo-paper i.h2::after {
+  animation-delay: 0.6s;
+}
+
+.do-promo-paper .do-scan {
+  height: 18px;
+  animation-name: doScanMini;
+}
+
+@keyframes doScanMini {
+  0% { transform: translateY(-20px); opacity: 0; }
+  8% { opacity: 1; }
+  55% { transform: translateY(90px); opacity: 1; }
+  62%, 100% { transform: translateY(90px); opacity: 0; }
+}
+
+.do-promo-kicker {
+  margin: 0 0 0.2rem;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.do-promo-title {
+  margin: 0 0 0.25rem;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.do-promo-text {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.do-promo-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.do-promo-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.do-promo-close:hover {
+  background: rgba(232, 243, 236, 0.06);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .do-promo-paper i.hit::after {
+    animation: none;
+    transform: none;
+  }
+}
+
+.do-paper-mast {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .do-paper-mast {
+    font-size: 0.72rem;
+  }
+
+  .do-paper-date {
+    font-size: 0.44rem;
+  }
+}
