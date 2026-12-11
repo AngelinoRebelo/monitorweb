@@ -2214,6 +2214,21 @@ els.pixCopyBtn?.addEventListener('click', async () => {
   }
 });
 
+const brl = (n) =>
+  (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function planSummaryText(days, price) {
+  const d = Number(days) || 0;
+  return `${brl(price)} · ${d === 1 ? '1 dia' : `${d} dias`}`;
+}
+
+let cachedAdminPlans = [];
+
+function setPlansDirty(dirty) {
+  const el = document.getElementById('plans-dirty');
+  if (el) el.hidden = !dirty;
+}
+
 function renderPlansAdmin(plans) {
   if (!els.plansAdminList) return;
   const list = plans?.length
@@ -2224,28 +2239,62 @@ function renderPlansAdmin(plans) {
         { id: 'day', label: '1 dia', days: 1, price: 10, maxMonitors: 100, active: true },
       ];
   els.plansAdminList.innerHTML = list
-    .map(
-      (p, i) => `
-    <div class="plan-admin-row" data-idx="${i}">
-      <label>Nome<input type="text" class="plan-label" value="${escapeHtml(p.label || '')}" /></label>
-      <label>Dias<input type="number" min="1" class="plan-days" value="${Number(p.days) || 1}" /></label>
-      <label>R$<input type="number" min="0" step="0.01" class="plan-price" value="${Number(p.price) || 0}" /></label>
-      <label>Sites<input type="number" min="1" max="1000" class="plan-max-monitors" value="${Number(p.maxMonitors) || 100}" /></label>
-      <label class="notify-switch billing-toggle plan-admin-active${p.active !== false ? ' is-on' : ''}">
-        <span class="notify-switch-label">Ativo</span>
-        <input type="checkbox" class="plan-active billing-toggle-input" hidden ${p.active !== false ? 'checked' : ''} />
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-      </label>
-      <label class="plan-features-field">Detalhes (1 por linha)
+    .map((p, i) => {
+      const on = p.active !== false;
+      return `
+    <div class="plan-admin-row${on ? '' : ' is-inactive'}" data-idx="${i}">
+      <div class="plan-admin-top">
+        <input type="text" class="plan-label" aria-label="Nome do plano" placeholder="Nome do plano" value="${escapeHtml(p.label || '')}" />
+        <span class="plan-admin-summary">${escapeHtml(planSummaryText(p.days, p.price))}</span>
+        <label class="notify-switch billing-toggle plan-admin-active${on ? ' is-on' : ''}" title="Exibir este plano para os clientes">
+          <span class="notify-switch-label">Ativo</span>
+          <input type="checkbox" class="plan-active billing-toggle-input" hidden ${on ? 'checked' : ''} />
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </label>
+        <button type="button" class="btn small ghost plan-remove" data-plan-remove title="Remover plano" aria-label="Remover plano ${escapeHtml(p.label || '')}">Remover</button>
+      </div>
+      <div class="plan-admin-fields">
+        <label>Duração (dias)<input type="number" min="1" class="plan-days" value="${Number(p.days) || 1}" /></label>
+        <label>Preço
+          <span class="ba-prefix"><span aria-hidden="true">R$</span><input type="number" min="0" step="0.01" class="plan-price" value="${Number(p.price) || 0}" /></span>
+        </label>
+        <label>Sites monitorados<input type="number" min="1" max="1000" class="plan-max-monitors" value="${Number(p.maxMonitors) || 100}" /></label>
+      </div>
+      <label class="plan-features-field">Benefícios exibidos ao cliente (um por linha)
         <textarea class="plan-features" rows="2">${escapeHtml(
           (Array.isArray(p.features) ? p.features : []).join('\n')
         )}</textarea>
       </label>
       <input type="hidden" class="plan-id" value="${escapeHtml(p.id || `plan-${i}`)}" />
-    </div>`
-    )
+    </div>`;
+    })
     .join('');
 }
+
+els.plansAdminList?.addEventListener('input', (e) => {
+  setPlansDirty(true);
+  const row = e.target.closest('.plan-admin-row');
+  if (!row) return;
+  const summary = row.querySelector('.plan-admin-summary');
+  if (summary) {
+    summary.textContent = planSummaryText(
+      row.querySelector('.plan-days')?.value,
+      row.querySelector('.plan-price')?.value
+    );
+  }
+});
+
+els.plansAdminList?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-plan-remove]');
+  if (!btn) return;
+  const rows = els.plansAdminList.querySelectorAll('.plan-admin-row');
+  if (rows.length <= 1) {
+    billingAdminFlash('Mantenha pelo menos um plano (desative-o se não quiser exibir).', true);
+    return;
+  }
+  btn.closest('.plan-admin-row')?.remove();
+  setPlansDirty(true);
+});
 
 function collectPlansAdminFromDom() {
   const rows = [...(els.plansAdminList?.querySelectorAll('.plan-admin-row') || [])];
@@ -2276,15 +2325,31 @@ els.btnAddPlan?.addEventListener('click', () => {
     features: ['Alertas por e-mail', 'Até 100 sites para monitoramento'],
   });
   renderPlansAdmin(plans);
+  setPlansDirty(true);
   const last = els.plansAdminList?.querySelector('.plan-admin-row:last-child .plan-label');
   last?.focus();
   last?.select();
 });
 
+let subsFilter = 'all';
+
+function filteredBillingUsers() {
+  const q = String(document.getElementById('ba-subs-search')?.value || '').trim().toLowerCase();
+  return cachedBillingUsers.filter((u) => {
+    const ok = Boolean(u.billing?.entitled);
+    if (subsFilter === 'ok' && !ok) return false;
+    if (subsFilter === 'blocked' && ok) return false;
+    return !q || String(u.email || '').toLowerCase().includes(q);
+  });
+}
+
 function renderBillingUsers(users) {
   cachedBillingUsers = users || [];
   if (!els.billingUsersList) return;
-  els.billingUsersList.innerHTML = cachedBillingUsers
+  const shown = filteredBillingUsers();
+  const empty = document.getElementById('ba-subs-empty');
+  if (empty) empty.hidden = shown.length > 0;
+  els.billingUsersList.innerHTML = shown
     .map((u) => {
       const b = u.billing || {};
       const open = expandedBillingUserIds.has(u.id);
@@ -2359,11 +2424,14 @@ function renderBillingPayments(payments) {
     els.billingPaymentsList.innerHTML = `<p class="empty">Nenhum pagamento concluído ainda.</p>`;
     return;
   }
+  const planName = (id) => cachedAdminPlans.find((pl) => pl.id === id)?.label || id || 'plano';
+  const emailOf = (uid) => cachedBillingUsers.find((u) => u.id === uid)?.email || '';
   els.billingPaymentsList.innerHTML = completed
     .map(
       (p) => `
     <article class="card payment-card">
-      <strong title="${escapeHtml(p.planId || 'plano')}">${escapeHtml(p.planId || 'plano')}</strong>
+      <strong title="${escapeHtml(planName(p.planId))}">${escapeHtml(planName(p.planId))} · ${escapeHtml(brl(p.amount))}</strong>
+      ${emailOf(p.userId) ? `<p class="meta" title="${escapeHtml(emailOf(p.userId))}">${escapeHtml(emailOf(p.userId))}</p>` : ''}
       <p class="meta">${escapeHtml(p.method === 'card' ? 'Cartão' : 'Pix')} · R$ ${Number(p.amount).toFixed(2)} · ${escapeHtml(p.status)} · ${formatDate(p.createdAt)}</p>
       <p class="meta" title="user: ${escapeHtml(p.userId)}${
         p.mpPaymentId ? ` · MP ${escapeHtml(String(p.mpPaymentId))}` : ''
@@ -2389,6 +2457,8 @@ els.plansAdminList?.addEventListener('change', (e) => {
   if (!input) return;
   const wrap = input.closest('.plan-admin-active');
   wrap?.classList.toggle('is-on', Boolean(input.checked));
+  input.closest('.plan-admin-row')?.classList.toggle('is-inactive', !input.checked);
+  setPlansDirty(true);
 });
 
 async function refreshBillingAdmin() {
@@ -2406,10 +2476,132 @@ async function refreshBillingAdmin() {
     els.billingTrialEmails.value = data.raw?.trialEmailDailyLimit ?? 10;
   }
   if (els.billingTrialSites) els.billingTrialSites.value = data.raw?.trialMaxMonitors ?? 5;
-  renderPlansAdmin(data.raw?.plans || data.config?.allPlans || []);
+  cachedAdminPlans = data.raw?.plans || data.config?.allPlans || [];
+  renderPlansAdmin(cachedAdminPlans);
+  setPlansDirty(false);
   renderBillingUsers(data.users || []);
   renderBillingPayments(data.payments || []);
+  renderBillingKpis(data);
 }
+
+function renderBillingKpis(data) {
+  const mp = data.raw?.mercadoPago || {};
+  const mpOn = Boolean(mp.accessToken) && mp.enabled !== false;
+  const plans = cachedAdminPlans;
+  const users = data.users || [];
+  const approved = (data.payments || []).filter((p) =>
+    ['approved', 'accredited'].includes(String(p.status || '').toLowerCase())
+  );
+  const since = Date.now() - 30 * 86400000;
+  const revenue = approved
+    .filter((p) => new Date(p.createdAt).getTime() >= since)
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const entitled = users.filter((u) => u.billing?.entitled).length;
+  const kpi = (label, value, note = '', tone = '') =>
+    `<div class="ba-kpi${tone ? ` is-${tone}` : ''}"><span class="ba-kpi-label">${label}</span><strong>${value}</strong>${
+      note ? `<span class="ba-kpi-note">${note}</span>` : ''
+    }</div>`;
+  const host = document.getElementById('ba-kpis');
+  if (host) {
+    host.innerHTML = [
+      kpi('Mercado Pago', mpOn ? 'Ativo' : 'Desligado', mpOn ? 'recebendo pagamentos' : 'pagamentos pausados', mpOn ? 'ok' : 'warn'),
+      kpi('Planos ativos', `${plans.filter((p) => p.active !== false).length}`, `de ${plans.length}`),
+      kpi('Assinaturas liberadas', `${entitled}`, `de ${users.length} contas`),
+      kpi('Receita 30 dias', brl(revenue), `${approved.length} pagamento(s) no total`),
+    ].join('');
+  }
+  const setText = (id, t) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t;
+  };
+  setText('ba-count-subs', String(users.length));
+  setText('ba-count-pay', String(approved.length));
+  const dot = document.getElementById('ba-mp-dot');
+  if (dot) dot.className = `ba-dot ${mpOn ? 'is-ok' : 'is-warn'}`;
+  const st = document.getElementById('ba-mp-status');
+  if (st) {
+    st.className = `status ${mpOn ? 'ok' : 'error'}`;
+    st.textContent = mpOn ? 'Conectado' : mp.accessToken ? 'Desligado' : 'Sem credenciais';
+  }
+}
+
+// ---- Cobranças: abas, filtros e utilitários
+const BA_TABS = ['planos', 'assinaturas', 'pagamentos', 'integracao'];
+
+function setBillingTab(tab, { focus = false } = {}) {
+  const t = BA_TABS.includes(tab) ? tab : 'planos';
+  document.querySelectorAll('[data-ba-tab]').forEach((btn) => {
+    const on = btn.dataset.baTab === t;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
+    if (on && focus) btn.focus();
+  });
+  document.querySelectorAll('[data-ba-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.baPanel !== t;
+  });
+  try {
+    localStorage.setItem('mw-billing-tab', t);
+  } catch {}
+}
+
+document.querySelector('.ba-tabs')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-ba-tab]');
+  if (btn) setBillingTab(btn.dataset.baTab);
+});
+
+document.querySelector('.ba-tabs')?.addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const cur = document.querySelector('[data-ba-tab].is-active')?.dataset.baTab;
+  let i = BA_TABS.indexOf(cur);
+  if (e.key === 'ArrowRight') i = (i + 1) % BA_TABS.length;
+  if (e.key === 'ArrowLeft') i = (i - 1 + BA_TABS.length) % BA_TABS.length;
+  if (e.key === 'Home') i = 0;
+  if (e.key === 'End') i = BA_TABS.length - 1;
+  e.preventDefault();
+  setBillingTab(BA_TABS[i], { focus: true });
+});
+
+setBillingTab((() => {
+  try {
+    return localStorage.getItem('mw-billing-tab') || 'planos';
+  } catch {
+    return 'planos';
+  }
+})());
+
+document.getElementById('ba-subs-search')?.addEventListener('input', () => renderBillingUsers(cachedBillingUsers));
+
+document.querySelector('.ba-filter')?.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-subs-filter]');
+  if (!chip) return;
+  subsFilter = chip.dataset.subsFilter;
+  document.querySelectorAll('[data-subs-filter]').forEach((c) => c.classList.toggle('is-active', c === chip));
+  renderBillingUsers(cachedBillingUsers);
+});
+
+document.querySelectorAll('[data-reveal]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.reveal);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Ocultar' : 'Mostrar';
+  });
+});
+
+document.getElementById('mp-webhook-copy')?.addEventListener('click', async (e) => {
+  const text = els.mpWebhookUrl?.textContent || '';
+  try {
+    await navigator.clipboard.writeText(text);
+    e.target.textContent = 'Copiado';
+    setTimeout(() => {
+      e.target.textContent = 'Copiar';
+    }, 1600);
+  } catch {
+    billingAdminFlash('Não foi possível copiar. Selecione o endereço manualmente.', true);
+  }
+});
 
 els.btnBrowserNotify?.addEventListener('click', async () => {
   browserNotifyEnabled = !browserNotifyEnabled;
