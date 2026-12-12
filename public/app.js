@@ -496,7 +496,8 @@ function updateNotifyUi() {
       perm === 'granted' || nativeNotifyReady || (isNativeApp() && nativeNotifyReady);
     // Preferência ligada = ON (mesmo antes da permissão; o clique desliga de propósito).
     const on = prefOn && (permOk || perm === 'default' || perm === 'unsupported');
-    els.btnNotify.textContent = on ? 'Alertas ON' : 'Alertas';
+    const stateEl = document.getElementById('btn-notify-state');
+    if (stateEl) stateEl.textContent = on ? 'ON' : 'OFF';
     els.btnNotify.classList.toggle('is-live', on);
     els.btnNotify.setAttribute('aria-pressed', on ? 'true' : 'false');
     els.btnNotify.title = on
@@ -3206,6 +3207,8 @@ bootMobileAppChrome();
     if (els.userEmail && me.user?.email) {
       els.userEmail.textContent = me.user.email;
       els.userEmail.hidden = false;
+      const avatar = document.getElementById('user-avatar');
+      if (avatar) avatar.textContent = (me.user.email.trim()[0] || '·').toUpperCase();
     }
     document.body.classList.toggle('is-admin', me.user?.role === 'admin');
     if (els.navAdmin && me.user?.role === 'admin') {
