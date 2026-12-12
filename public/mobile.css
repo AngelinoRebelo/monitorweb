@@ -877,3 +877,46 @@ body.auth-page .do-ad-cta {
 .do-promo-title {
   padding-right: 26px;
 }
+
+/* Conta na gaveta: avatar no topo e linhas com ícone. */
+.account-user {
+  padding: 2px 2px 10px;
+}
+
+.account-avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.account-actions .user-email {
+  padding: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.account-btns .btn.ab {
+  gap: 14px;
+}
+
+.account-btns .btn.ab .ab-ico {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+
+.account-btns .btn.ab.is-live .ab-ico {
+  color: var(--ok);
+}
+
+.account-btns #btn-logout.ab-logout {
+  justify-content: flex-start;
+}
+
+.account-btns .btn.ab-logout .ab-ico {
+  color: #f19a8b;
+}
+
+.ab-state {
+  font-size: 0.74rem;
+  padding: 3px 10px;
+}

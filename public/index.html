@@ -45,7 +45,13 @@
 
           <div class="account-actions" id="account-actions" aria-label="Conta">
             <span class="m-only m-sheet-handle" aria-hidden="true"></span>
-            <span id="user-email" class="user-email" hidden></span>
+            <div class="account-user">
+              <span class="account-avatar" id="user-avatar" aria-hidden="true">·</span>
+              <div class="account-user-text">
+                <span id="user-email" class="user-email" hidden></span>
+                <span class="account-user-sub">Minha conta</span>
+              </div>
+            </div>
             <nav class="m-only m-admin-links" aria-label="Administração">
               <button type="button" class="side-link m-sheet-link" data-view="admin">
                 <span class="nav-ico" aria-hidden="true"></span>
@@ -57,21 +63,28 @@
               </button>
             </nav>
             <div class="account-btns">
-              <button type="button" id="btn-notify" class="btn ghost side-btn btn-compact">
-                Alertas
+              <button type="button" id="btn-notify" class="btn ghost side-btn btn-compact ab ab-notify">
+                <span class="ab-ico" aria-hidden="true"></span>
+                <span class="ab-label">Alertas</span>
+                <span class="ab-state" id="btn-notify-state">OFF</span>
               </button>
-              <button type="button" id="btn-install" class="btn ghost side-btn btn-compact hidden">
-                Instalar
+              <button type="button" id="btn-install" class="btn ghost side-btn btn-compact ab ab-install hidden">
+                <span class="ab-ico" aria-hidden="true"></span>
+                <span class="ab-label">Instalar app</span>
               </button>
               <a
                 id="btn-android-apk"
-                class="btn ghost side-btn btn-compact web-only-download"
+                class="btn ghost side-btn btn-compact ab ab-android web-only-download"
                 href="/downloads/MonitorWeb.apk"
                 download="MonitorWeb.apk"
               >
-                App Android
+                <span class="ab-ico" aria-hidden="true"></span>
+                <span class="ab-label">App Android</span>
               </a>
-              <button type="button" id="btn-logout" class="btn ghost side-btn btn-compact">Sair</button>
+              <button type="button" id="btn-logout" class="btn ghost side-btn btn-compact ab ab-logout">
+                <span class="ab-ico" aria-hidden="true"></span>
+                <span class="ab-label">Sair</span>
+              </button>
             </div>
           </div>
         </div>
